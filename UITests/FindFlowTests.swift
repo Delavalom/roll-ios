@@ -143,7 +143,7 @@ final class FindFlowTests: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments += ["-UITestSkipPaywall", "-onboardingComplete", "YES", "-UITestStubEmbedder"] + extra
     app.launch()
-    let allow = app.buttons["Allow Photos access"]
+    let allow = app.buttons["home.photosAccess.continue"]
     if allow.waitForExistence(timeout: 5) { allow.tap() }
     allowPhotosAccessIfAsked()
     if home { XCTAssertTrue(app.buttons["home.card.screenshots"].waitForExistence(timeout: 60)) }

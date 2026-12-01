@@ -18,7 +18,7 @@ final class AskFlowTests: XCTestCase {
     if let path = ProcessInfo.processInfo.environment["ROLL_MODEL_PATH"] { app.launchEnvironment["EGCM_MODEL_PATH"] = path }
     app.launch()
 
-    let allow = app.buttons["Allow Photos access"]
+    let allow = app.buttons["home.photosAccess.continue"]
     if allow.waitForExistence(timeout: 5) { allow.tap() }
     allowPhotosAccessIfAsked()
 
@@ -96,7 +96,7 @@ final class AskFlowTests: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments += ["-UITestSkipPaywall", "-onboardingComplete", "YES", "-UITestStubEmbedder"]
     app.launch()
-    let allow = app.buttons["Allow Photos access"]
+    let allow = app.buttons["home.photosAccess.continue"]
     if allow.waitForExistence(timeout: 5) { allow.tap() }
     allowPhotosAccessIfAsked()
     XCTAssertTrue(app.buttons["home.card.screenshots"].waitForExistence(timeout: 60))

@@ -319,13 +319,16 @@ private struct AskHome: View {
     if app.access == .notDetermined {
       RollEmptyState(title: "Photos access needed",
                      message: "Roll needs Photos access to find what you can clean up. Nothing leaves your phone.") {
-        Button("Allow Photos access") {
+        // HIG (Privacy) and Guideline 5.1.1(iv): the one button before the system alert says Continue, not Allow.
+        // The system alert is where people allow access.
+        Button("Continue") {
           Task {
             await app.requestAccess()
             app.startIndexing()
           }
         }
         .buttonStyle(.rollPrimary)
+        .accessibilityIdentifier("home.photosAccess.continue")
       }
       .padding(.top, 120)
     } else {
