@@ -6,43 +6,54 @@ import UIKit
 // MARK: - Mark
 
 /// Roll's mark: an ink disc holding a ring and a dot (the roll, and the one photo found in it). While Roll is
-/// working the ring becomes a turning arc and the dot breathes.
+/// working the ring turns at 200°/s and the dot breathes 1.00 ↔ 0.85 once per turn (`RollMarkLoader`). Both are pure
+/// functions of one clock, so the loop has no seam. With Reduce Motion it stays still.
 struct RollMark: View {
   var size: CGFloat = Roll.Size.avatar
   var busy = false
 
-  @State private var turning = false
+  @State private var start = Date()
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
+    let moving = busy && !reduceMotion
+    TimelineView(.animation(paused: !moving)) { context in
+      RollMarkFace(size: size, busy: busy,
+                   pose: moving ? RollMarkLoader.at(context.date.timeIntervalSince(start) * 1000) : RollMarkLoader.rest)
+    }
+    .frame(width: size, height: size)
+    .onChange(of: busy) { _, isBusy in if isBusy { start = .now } }  // every busy spell starts at the rest pose
+    .accessibilityHidden(true)
+  }
+}
+
+/// The mark drawn at one pose of the loader (`RollMarkLoader.at(t)`); `RollMark` drives it from a clock.
+struct RollMarkFace: View {
+  let size: CGFloat
+  let busy: Bool
+  let pose: RollMarkLoader.Pose
+
+  var body: some View {
+    let g = RollMarkLoader.Geometry.self
     ZStack {
       Circle().fill(.rollInk)
       Group {
         if busy {
           Circle()
-            .trim(from: 0, to: 0.72)
-            .stroke(.rollOnInk, style: StrokeStyle(lineWidth: size * 0.075, lineCap: .round))
-            .rotationEffect(.degrees(turning ? 360 : 0))
+            .trim(from: 0, to: g.ringTrim)
+            .stroke(.rollOnInk, style: StrokeStyle(lineWidth: size * g.ringLineWidth, lineCap: .round))
+            .rotationEffect(.degrees(pose.ringDegrees))
         } else {
-          Circle().stroke(.rollOnInk, lineWidth: size * 0.075)
+          Circle().stroke(.rollOnInk, lineWidth: size * g.ringLineWidth)
         }
       }
-      .frame(width: size * 0.5, height: size * 0.5)
+      .frame(width: size * g.ringDiameter, height: size * g.ringDiameter)
       Circle()
         .fill(.rollOnInk)
-        .frame(width: size * 0.16, height: size * 0.16)
-        .scaleEffect(busy && turning ? 0.7 : 1)
+        .frame(width: size * g.dotDiameter, height: size * g.dotDiameter)
+        .scaleEffect(pose.dotScale)
     }
     .frame(width: size, height: size)
-    .onAppear { animate() }
-    .onChange(of: busy) { animate() }
-    .accessibilityHidden(true)
-  }
-
-  private func animate() {
-    guard busy, !reduceMotion else { turning = false; return }
-    turning = false
-    withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { turning = true }
   }
 }
 
