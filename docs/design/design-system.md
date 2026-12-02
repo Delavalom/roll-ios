@@ -19,7 +19,10 @@ The reference is the Ask Roll prototype, `docs/design/ask-roll/prototype.html`.
 5. **The same conversation.** Search, swipe, and apply are steps of one flow. The composer turns into the action
    bar, and that turns into "Review & apply". Nothing jumps to a different-looking screen.
 6. **Motion settles.** `Roll.Motion.ease` is for layout and reveals, `spring` for things arriving, `exit` for
-   cards leaving. All of it respects Reduce Motion.
+   cards leaving. All of it respects Reduce Motion. Linked motion is written as a rule on one driver, never as a
+   second animation: the swipe deck's back cards follow the top card's drag (`DeckRig`: slot 20 pt, rise over
+   280 pt, 40 / 80 ms follow, a slight counter-lean), and the busy mark is a pure function of one clock
+   (`RollMarkLoader`: ring 200°/s, dot 1.00 ↔ 0.85 once per turn, no seam).
 
 ## Tokens
 

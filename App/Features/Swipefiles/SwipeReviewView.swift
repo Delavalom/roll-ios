@@ -37,6 +37,8 @@ private struct SwipeStack: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var drag: CGSize = .zero
+  /// True only while a finger is on the top card: gates the back cards' follow spring (`DeckRig`).
+  @GestureState private var fingerDown = false
   @State private var committing = false
   @State private var fullScreen: String?
   @State private var dealt = false
@@ -181,7 +183,7 @@ private struct SwipeStack: View {
             CardView(card: card, image: model.image(for: card), offset: drag, actionTitle: model.actionTitle,
                      taken: taken[card.id])
               .offset(drag)
-              .rotationEffect(.degrees(Double(drag.width / 22)), anchor: .bottom)
+              .rotationEffect(.degrees(DeckRig.topDegrees(drag)), anchor: .bottom)
               .gesture(dragGesture)
               .onTapGesture { fullScreen = card.id }
               .modifier(TopCardActions(gate: model.topGate, actionTitle: model.actionTitle, swipe: { swipe($0) },
@@ -190,8 +192,16 @@ private struct SwipeStack: View {
               .zIndex(3)
           } else {
             CardView(card: card, image: model.image(for: card), taken: taken[card.id])
-              .scaleEffect(1 - CGFloat(index) * 0.045)
-              .offset(y: CGFloat(index) * 10)
+              // The deck breathes forward with the drag (DeckRig): the rule runs per frame on the animated drag.
+              // Reduce Motion: the static slots.
+              .modifier(DeckBackEffect(drag: reduceMotion ? .zero : drag, index: index))
+              // While the finger moves, the drag arrives with no animation: give the back cards a critically damped
+              // follow, so they trail by about 40 / 80 ms. Explicit animations (spring on release, exit on a swipe)
+              // pass through untouched. Gated on fingerDown: `leave` resets drag with no animation after the deck
+              // re-indexes, and a follow there would flash the new 2nd card up to the top slot and back.
+              .transaction { t in
+                if t.animation == nil, fingerDown, !reduceMotion { t.animation = DeckRig.follow(index: index) }
+              }
               .allowsHitTesting(false)
               .accessibilityHidden(true)
           }
@@ -288,6 +298,7 @@ private struct SwipeStack: View {
 
   private var dragGesture: some Gesture {
     DragGesture()
+      .updating($fingerDown) { _, down, _ in down = true }
       .onChanged { drag = $0.translation }
       .onEnded { value in
         let t = value.translation, d = SwipeReviewView.commitDistance
