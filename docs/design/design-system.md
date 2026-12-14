@@ -24,6 +24,14 @@ The reference is the Ask Roll prototype, `docs/design/ask-roll/prototype.html`.
    280 pt, 40 / 80 ms follow, a slight counter-lean), and the busy mark is a pure function of one clock
    (`RollMarkLoader`: ring 200°/s, dot 1.00 ↔ 0.85 once per turn, no seam).
 
+## The cleared pile
+
+Ember has one signature moment. When Review & apply has deleted or squished something, a `DitherWave` rises from the
+bottom of the sheet, where the pile was: square 3 pt pixels on a 4 pt grid (ordered 8×8 dither), one run of 1.6 s,
+then it stops and dissolves. It draws only in the empty space below the report, behind everything, and not at all
+under Reduce Motion. Don't use it anywhere else: not on the paywall, not on a card, not as a background. On any other
+screen it would be decoration.
+
 ## Tokens
 
 | Token | Light | Dark | Use |
@@ -37,6 +45,7 @@ The reference is the Ask Roll prototype, `docs/design/ask-roll/prototype.html`.
 | onInk | #F6F4EF | #141414 | text on ink |
 | hairline | ink 8% | white 10% | every border, 1 pt |
 | ember | #FF5A36 | | brand accent, the pile's action |
+| emberRamp | #FFD3C6 #FFA48C #FF7A5A #FF5A36 | #5A2316 #A8391F #FF5A36 #FF9A7E | `DitherWave` only, faint to bright |
 | keep | #2FB45A | | keep |
 | album | #2F7CF6 | | add to album |
 
@@ -74,5 +83,6 @@ The reference is the Ask Roll prototype, `docs/design/ask-roll/prototype.html`.
 | `RollProgressBar` | download and scan progress |
 | `StatusLine` | what Roll is doing; ends with a check and a measured time |
 | `DoneRing` | the closing ring after applying |
+| `DitherWave` | the cleared pile: ember pixels on the done screen, once |
 | `ThumbFan` | suggestion cards |
 | `RollAppearance.apply()` | nav and tab bars, switches, and alerts in brand (called at launch) |

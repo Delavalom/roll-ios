@@ -8,6 +8,8 @@ import UIKit
 struct CommitSheet: View {
   @State private var model: CommitModel
   @State private var showingPaywall = false
+  /// The empty height under the content, where the done screen's wave may draw.
+  @State private var freeHeight: CGFloat = 0
   @Environment(AppModel.self) private var app
   @Environment(\.dismiss) private var dismiss
   /// Called as the sheet goes away, with what was applied (nil if nothing ran).
@@ -31,6 +33,13 @@ struct CommitSheet: View {
           .padding(.top, Roll.Space.xs)
           .padding(.bottom, Roll.Space.xl)
       }
+      // The space below the report. It errs small, so the wave never reaches up into the content.
+      .onScrollGeometryChange(for: CGFloat.self) { scroll in
+        max(0, scroll.containerSize.height - scroll.contentInsets.top - scroll.contentSize.height)
+      } action: { _, height in
+        freeHeight = height
+      }
+      .background { doneWave }
       .rollPage()
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
@@ -60,6 +69,23 @@ struct CommitSheet: View {
     case .done, .cancelled, .stopped: true
     default: false
     }
+  }
+
+  /// Ember's signature moment: only when the pile was cleared (something deleted or squished), only in the empty
+  /// space below the report, so no pixel sits behind text or rows.
+  @ViewBuilder private var doneWave: some View {
+    if case .done(let report) = model.phase, Self.freedSpace(report) {
+      VStack(spacing: 0) {
+        Spacer(minLength: 0)
+        // Too little room draws nothing. The view stays, so a report that grows and shrinks can't replay the run.
+        DitherWave().frame(height: freeHeight >= 100 ? min(freeHeight, 300) : 0)
+      }
+      .ignoresSafeArea(edges: .bottom)
+    }
+  }
+
+  private static func freedSpace(_ report: CommitReport) -> Bool {
+    !report.deleted.isEmpty || !report.squished.isEmpty
   }
 
   @ViewBuilder private var content: some View {
@@ -147,7 +173,7 @@ struct CommitSheet: View {
 
   @ViewBuilder private func reportRows(_ report: CommitReport) -> some View {
     let lines = appliedLines(report, savings: true)
-    let freed = !report.deleted.isEmpty || !report.squished.isEmpty
+    let freed = Self.freedSpace(report)
     if let first = lines.first {
       // The done moment: the ring closes around what was applied.
       Outcome(ring: true, title: first.text,

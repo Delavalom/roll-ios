@@ -59,6 +59,8 @@ Packages/RollCore/        Local SwiftPM package; one target per module
                           folder → EmbeddingGemma.load(.installed(folder, repo:, revision:)) with the folder's own repo and
                           revision: moved into the package's store, not copied, compiled once; downloads again only when
                           the package says .downloadFailed, i.e. neither its install nor the files are there)
+  Dither/                 the done screen's ember wave as pure math (8×8 Bayer, four sines, the sweep mask, the one
+                          1.6 s run); App/DesignSystem/DitherWave draws it
   Setup/                  SetupCoordinator (actor): model then library read, leases per runner (foreground, iOS 26
                           continued task, overnight job), derived not stored, one creeping progress bar (SetupProgress)
   ModelInstall/           ModelLocation (model folders in the App Group container, moved once), PublishedModel.current (THE constant to set at publish: repo, commit, manifest sha256),

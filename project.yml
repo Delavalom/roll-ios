@@ -82,7 +82,7 @@ targets:
           fi
     dependencies:
       - package: RollCore
-        products: [Embedding, ModelInstall, Store, Library, Signals, Indexer, Ranking, Dedupe, Squish, Monitor, Entitlements, Commit, Overview, SquishBridge, Memories, Setup]
+        products: [Embedding, ModelInstall, Store, Library, Signals, Indexer, Ranking, Dedupe, Squish, Monitor, Entitlements, Commit, Overview, SquishBridge, Memories, Setup, Dither]
       - package: EmbeddingGemma
         products: [EmbeddingGemma]
       - package: RevenueCat

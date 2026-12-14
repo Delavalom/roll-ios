@@ -29,6 +29,13 @@ enum Roll {
     static let hairline = dynamic(light: 0x141414, dark: 0xFFFFFF, lightAlpha: 0.08, darkAlpha: 0.10)
     /// The brand accent and the pile's action (delete, squish).
     static let ember = Color(hex: 0xFF5A36)
+    /// Ember from faint to bright, for the pixels of the cleared pile's `DitherWave` and nothing else.
+    static let emberRamp = [
+      dynamic(light: 0xFFD3C6, dark: 0x5A2316),
+      dynamic(light: 0xFFA48C, dark: 0xA8391F),
+      dynamic(light: 0xFF7A5A, dark: 0xFF5A36),
+      dynamic(light: 0xFF5A36, dark: 0xFF9A7E),
+    ]
     /// "Keep".
     static let keep = Color(hex: 0x2FB45A)
     /// "Add to album".
