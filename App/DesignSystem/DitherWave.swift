@@ -6,7 +6,8 @@ import SwiftUI
 /// given and sits behind content; the math is `Dither` in RollCore.
 struct DitherWave: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var start = Date.now
+  /// When the run began: the first time the frame had a height, so a run is never spent where nothing can show.
+  @State private var start: Date?
   @State private var finished = false
 
   /// Cell pitch, and the gap between the square pixels.
@@ -16,15 +17,19 @@ struct DitherWave: View {
 
   var body: some View {
     if !reduceMotion, !finished {
-      TimelineView(.animation) { timeline in
-        let elapsed = timeline.date.timeIntervalSince(start)
+      TimelineView(.animation(paused: start == nil)) { timeline in
+        let elapsed = start.map { timeline.date.timeIntervalSince($0) } ?? 0
         Canvas { context, size in Self.draw(in: context, size: size, elapsed: elapsed) }
+      }
+      .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { hasRoom in
+        if hasRoom, start == nil { start = .now }
       }
       .allowsHitTesting(false)
       .accessibilityHidden(true)
-      .task {
+      .task(id: start) {
+        guard start != nil else { return }
         try? await Task.sleep(for: .seconds(DitherRun.duration))
-        finished = true
+        if !Task.isCancelled { finished = true }
       }
     }
   }
