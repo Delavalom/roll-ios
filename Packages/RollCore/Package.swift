@@ -40,6 +40,7 @@ let package = Package(
     .library(name: "Places", targets: ["Places"]),
     .library(name: "Memories", targets: ["Memories"]),
     .library(name: "Setup", targets: ["Setup"]),
+    .library(name: "Dither", targets: ["Dither"]),
   ],
   dependencies: [
     gemma,
@@ -71,6 +72,8 @@ let package = Package(
     .target(name: "Memories"),
     // The on-device AI setup's sequence (model, then the library read), leases and progress; the app supplies the work.
     .target(name: "Setup"),
+    // The done screen's dither wave: the matrix, the waves and the sweep as pure math (the app draws it).
+    .target(name: "Dither"),
 
     .testTarget(name: "EmbeddingTests", dependencies: ["Embedding", "ModelInstall"]),
     .testTarget(name: "ModelInstallTests", dependencies: ["ModelInstall"]),
@@ -87,6 +90,7 @@ let package = Package(
     .testTarget(name: "CommitTests", dependencies: ["Commit", "Store", "Entitlements"]),
     .testTarget(name: "MemoriesTests", dependencies: ["Memories"]),
     .testTarget(name: "SetupTests", dependencies: ["Setup"]),
+    .testTarget(name: "DitherTests", dependencies: ["Dither"]),
     .testTarget(name: "OverviewTests", dependencies: ["Overview", "Store", "Ranking", "Signals", "Squish", "Memories"]),
   ]
 )
@@ -94,7 +98,7 @@ let package = Package(
 if !hasGemma {
   let standalone: Set<String> = ["Library", "Signals", "Monitor", "ModelInstall", "Places", "Memories", "Setup", "LibraryTests",
                                  "SignalsTests", "MonitorTests", "ModelInstallTests", "PlacesTests", "MemoriesTests",
-                                 "SetupTests"]
+                                 "SetupTests", "Dither", "DitherTests"]
   package.dependencies = []
   package.targets = package.targets.filter { standalone.contains($0.name) }
   package.products = package.products.filter { standalone.contains($0.name) }
