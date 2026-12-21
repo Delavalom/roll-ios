@@ -19,7 +19,7 @@ recording used `-UITestReleaseFeatures`).
 ## Provenance
 
 - Footage: Roll-Demo simulator, demo library only (200 CC0 fixtures + the CC0 Lisbon trip from
-  `scripts/make_demo_trip.py`). Recorded by the factory playbook test `playbooks/mobile/demo/roll/FindDemoTests.swift`
+  `scripts/make_demo_trip.py`). Recorded by `scripts/demo/FindDemoTests.swift`
   (`testFindShowcase`, `DEMO_ALBUM_NAME="Lisbon, May 2024"` because an earlier take had made "Lisbon 2024").
 - Edit: Edit Studio project `projects/roll-find-demo` (brand delavalom-paper, reels track, reframe off, bold-caps
   captions from `captions.script.json`, lower-third + store-card, music `docs/design/ask-roll/video/music-bed.mp3`).

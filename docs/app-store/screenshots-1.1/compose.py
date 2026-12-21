@@ -1,7 +1,7 @@
 """Composes Roll 1.1's App Store screenshots (6.9" set, 1320x2868, APP_IPHONE_67) from Roll-Demo simulator shots.
 
 Usage: python3 docs/app-store/screenshots-1.1/compose.py <shots-dir>
-<shots-dir> holds the PNGs FindDemoTests writes (brand-studio factory playbooks/mobile/demo/roll/record-find.sh,
+<shots-dir> holds the PNGs FindDemoTests writes (scripts/demo/record-find.sh,
 ROLL_SHOTS). The library is the CC0 demo library (fixtures + the Lisbon demo trip), never anyone's own photos.
 Writes 01.png-05.png next to this file. Same canvas, fonts and colours as screenshots-1.0/compose.py.
 The 1.1 set (2026-11-16) used f2-top, c0-home and c-blurry-swipe from the recorded take and f3-make-album and
