@@ -157,7 +157,7 @@ final class ShowcaseDemoTests: XCTestCase {
     sleep(2)
   }
 
-  /// Delete, keep, delete (queued only), then undo the last one. Nothing is applied.
+  /// Delete, keep, delete (queued only), then undo twice. Nothing is applied.
   @MainActor
   private func swipeAndUndo(_ app: XCUIApplication, prefix: String) {
     let queued = app.staticTexts["swipe.queued"]

@@ -25,6 +25,10 @@ for v in APP_REPO SCHEME UDID TEST TEST_FILE OUT; do
 done
 [ -f "$TEST_FILE" ] || { echo "record-demo: TEST_FILE not found: $TEST_FILE" >&2; exit 2; }
 
+if [ -n "${TEST_RUNNER_ROLL_MODEL_PATH:-}" ] && [ ! -e "$TEST_RUNNER_ROLL_MODEL_PATH" ]; then
+  echo "record-demo: no model at $TEST_RUNNER_ROLL_MODEL_PATH (set ROLL_MODEL_PATH, or LABS in a worktree)" >&2; exit 2
+fi
+
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 placed="$APP_REPO/UITests/$(basename "$TEST_FILE")"
@@ -34,6 +38,7 @@ rec_pid=""
 # shellcheck disable=SC2329 # runs from the EXIT trap
 cleanup() {
   [ -n "$rec_pid" ] && kill -INT "$rec_pid" 2>/dev/null && wait "$rec_pid" 2>/dev/null || true
+  xcrun simctl status_bar "$UDID" clear 2>/dev/null || true
   rm -f "$placed"
   if [ -f "$APP_REPO/project.yml" ]; then (cd "$APP_REPO" && xcodegen generate --quiet) || true; fi
 }
@@ -50,6 +55,7 @@ if [ "${SKIP_BUILD:-}" != 1 ]; then
 fi
 
 rm -f "$OUT/markers.txt" "$OUT/showcase.mp4"
+xcrun simctl bootstatus "$UDID" -b > /dev/null # boots it when it is shut down
 xcrun simctl status_bar "$UDID" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
   --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
 
@@ -64,7 +70,7 @@ TEST_RUNNER_DEMO_MARKERS="$OUT/markers.txt" \
   xcodebuild test-without-building -scheme "$SCHEME" -destination "id=$UDID" -derivedDataPath "$OUT/dd" \
   -only-testing:"$TEST" > "$OUT/test.log" 2>&1 || status=$?
 
-kill -INT "$rec_pid"
+kill -INT "$rec_pid" 2>/dev/null || echo "record-demo: the recording stopped early, see $OUT/record.log" >&2
 wait "$rec_pid" || true
 rec_pid=""
 

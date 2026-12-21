@@ -30,5 +30,6 @@ The tests live here and not in `UITests/`, so `just uitest` and CI never run the
    `SKIP_BUILD=1` reuses the last build.
 4. Cut `showcase.mp4` at `marker - start` seconds.
 
-Output goes to `../showcase/work/` unless you pass a folder. The model comes from
+Paths starting with `../` are beside the repo folder; set `LABS` when you run from a worktree somewhere else. Output
+goes to `../showcase/work/` unless you pass a folder. The model comes from
 `../embeddinggemma-coreml/artifacts/s7_publish/upload`; `ROLL_MODEL_PATH` overrides it.
