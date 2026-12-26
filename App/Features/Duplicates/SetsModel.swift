@@ -23,6 +23,8 @@ final class SetsModel {
   @ObservationIgnored private var saving: Task<Void, Never>?
   /// Goes up with every choice and delete here, so a load that started before one never overwrites it.
   @ObservationIgnored private var revision = 0
+  /// Shots marked by hand on this visit: reading the sets again doesn't take a favorite's mark off.
+  @ObservationIgnored private var markedByHand: Set<String> = []
 
   init(app: AppModel, kind: DuplicateGroup.Kind) {
     self.app = app
@@ -41,9 +43,11 @@ final class SetsModel {
   /// False when something was chosen or deleted meanwhile: what was read is old, so it's read again.
   private func loadOnce() async -> Bool {
     await saving?.value
-    let groups = groups, started = revision
+    let groups = groups, started = revision, markedByHand = markedByHand
     guard let records = try? await app.repositories.liveAssetsSlim(),
           let kept = try? await DuplicateReview.kept(kind, repositories: app.repositories) else {
+      // Home made the sets again: the next load is on its way, nothing failed.
+      guard !Task.isCancelled else { return true }
       failed = picks.sets.isEmpty
       hasLoaded = true
       return true
@@ -52,7 +56,7 @@ final class SetsModel {
     let built = await Task.detached {
       let members = Set(groups.lazy.flatMap(\.members))
       let byId = records.reduce(into: [String: AssetRecord]()) { if members.contains($1.id) { $0[$1.id] = $1 } }
-      let picks = SetPicks(groups: groups, records: byId, kept: kept)
+      let picks = SetPicks(groups: groups, records: byId, kept: kept, markedByHand: markedByHand)
       return (picks, picks.days(), byId.mapValues(\.aspect))
     }.value
     guard !Task.isCancelled else { return true }
@@ -73,6 +77,7 @@ final class SetsModel {
     }
     refused = nil
     revision += 1
+    if picks.isMarked(id) { markedByHand.insert(id) } else { markedByHand.remove(id) }
     let kept = picks.keptToSave(in: set), members = set.members, kind = kind, repositories = app.repositories
     let previous = saving
     saving = Task {

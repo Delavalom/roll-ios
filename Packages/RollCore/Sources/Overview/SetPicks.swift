@@ -28,7 +28,9 @@ public struct SetPicks: Sendable, Equatable {
   ///     analysed (they may be a copy of nothing now, docs/data-rules/home-regroup.md); so is a set left with one.
   ///   - kept: the user's earlier choices ("keep this one too"). A set with any of them keeps those, and its favorites:
   ///     one may be a favorite only since.
-  public init(groups: [DuplicateGroup], records: [String: AssetRecord], kept: Set<String> = []) {
+  ///   - markedByHand: shots the user marked on this visit, so a favorite among them stays marked.
+  public init(groups: [DuplicateGroup], records: [String: AssetRecord], kept: Set<String> = [],
+              markedByHand: Set<String> = []) {
     for group in groups {
       let live = group.members.compactMap { records[$0] }.filter { !$0.deleted && $0.signalsDone }
       guard live.count > 1 else { continue }
@@ -40,7 +42,7 @@ public struct SetPicks: Sendable, Equatable {
       let favorites = Set(live.filter(\.isFavorite).map(\.id)), usual = favorites.union([keeper.id])
       let chosen = kept.intersection(ids)
       defaultStays.formUnion(usual)
-      stays.formUnion(chosen.isEmpty ? usual : chosen.union(favorites))
+      stays.formUnion(chosen.isEmpty ? usual : chosen.union(favorites.subtracting(markedByHand)))
     }
   }
 

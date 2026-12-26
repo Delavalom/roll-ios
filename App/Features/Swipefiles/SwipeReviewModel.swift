@@ -47,6 +47,8 @@ final class SwipeReviewModel {
   @ObservationIgnored private var history: [(card: SwipefileEngine.Candidate, verdict: Verdict)] = []
   @ObservationIgnored private var refilling = false
   @ObservationIgnored private var refillAgain = false
+  /// Swiped, but not stored yet: a refill would still find them undecided.
+  @ObservationIgnored private var unsaved: Set<String> = []
   @ObservationIgnored private var exhausted = false
   /// Cards skipped because they couldn't be shown: kept out of this session's refills.
   @ObservationIgnored private var skipped: Set<String> = []
@@ -110,10 +112,7 @@ final class SwipeReviewModel {
   }
 
   func load() async {
-    if Preset(swipefile: swipefile) == .blurry, sharper == nil,
-       let records = try? await app.repositories.liveAssetsSlim() {
-      sharper = await Task.detached { SharperShots(records: records) }.value
-    }
+    if sharper == nil { await compareShots() }
     guard let deck else {
       state = .needsModel
       await refreshQueued()
@@ -133,9 +132,15 @@ final class SwipeReviewModel {
   /// More photos were read: a pile that was empty or nearly so may have cards now. Cards already up stay put.
   func libraryChanged() async {
     guard state == .ready, fillsAsRead else { return }
+    await compareShots()
     exhausted = false
     // A refill already running may have looked before the change: go once more after it.
     if refilling { refillAgain = true } else { await refillIfNeeded() }
+  }
+
+  private func compareShots() async {
+    guard Preset(swipefile: swipefile) == .blurry, let records = try? await app.repositories.liveAssetsSlim() else { return }
+    sharper = await Task.detached { SharperShots(records: records) }.value
   }
 
   /// A pile's own deck finds photos as they're read; a search answer or On this day is a fixed list.
@@ -148,6 +153,7 @@ final class SwipeReviewModel {
     switch SwipeVerdict.resolve(gate: topGate, requested: verdict) {
     case .record(let verdict):
       let card = cards.removeFirst()
+      unsaved.insert(card.id)
       let previous = pending
       pending = Task {
         await previous?.value
@@ -188,6 +194,7 @@ final class SwipeReviewModel {
   private func record(_ card: SwipefileEngine.Candidate, _ verdict: Verdict) async {
     guard let deck else { return }
     do {
+      defer { unsaved.remove(card.id) }
       try await deck.record(swipefileId: swipefile.id, assetId: card.id, verdict: verdict)
       history.append((card, verdict))
       verdicts.append(verdict)
@@ -252,9 +259,9 @@ final class SwipeReviewModel {
   }
 
   private func refill(from deck: any SwipeDeck) async {
-    let showing = Set(cards.map(\.id))
+    let showing = Set(cards.map(\.id)).union(unsaved)
     if let more = try? await deck.candidates(for: swipefile, limit: Self.batch, excluding: showing.union(skipped)) {
-      // Showing when the refill started or now (a swipe may land while it runs).
+      // Showing, or swiped and not stored, when the refill started or now (a swipe may land while it runs).
       let fresh = SwipeRefill.fresh(more, showing: showing.union(cards.map(\.id)), skipped: skipped)
       cards += fresh
       exhausted = fresh.isEmpty

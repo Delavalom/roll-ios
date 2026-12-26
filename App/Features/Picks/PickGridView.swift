@@ -37,6 +37,9 @@ struct PickGridScreen: View {
             .padding(.top, 80)
         case .failed:
           RollEmptyState(title: "This couldn't load", message: "Go back and open it again.").padding(.top, 80)
+        case .ready where model.sections.isEmpty && model.fillsAsRead && app.isReadingLibrary:
+          RollEmptyState(title: "Still reading your photos", message: "They show up here as Roll reads them on this iPhone.",
+                         busy: true).padding(.top, 80)
         case .ready where model.sections.isEmpty:
           RollEmptyState(title: "Nothing left here", message: "Roll checks new photos as it indexes them.").padding(.top, 80)
         case .ready:
@@ -58,11 +61,8 @@ struct PickGridScreen: View {
     .toolbar(.visible, for: .navigationBar)
     .toolbar(.hidden, for: .tabBar)
     .safeAreaInset(edge: .bottom) { bar }
-    .task { if model.state != .ready { await model.load() } }
-    // Opened empty while photos are still being read: look again as they are. A grid with photos stays put under the user.
-    .onChange(of: app.libraryRevision) {
-      if model.state == .ready, model.sections.isEmpty { Task { await model.load() } }
-    }
+    .task { await model.start() }
+    .onChange(of: app.libraryRevision) { Task { await model.libraryChanged() } }
     .fullScreenPhoto($fullScreen)
     .lastCheck($request, app: app) { report in
       model.removed(report.deleted)

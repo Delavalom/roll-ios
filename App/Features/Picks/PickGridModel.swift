@@ -44,6 +44,8 @@ final class PickGridModel {
 
   @ObservationIgnored private let app: AppModel
   private var records: [String: AssetRecord] = [:]
+  @ObservationIgnored private var reloading = false
+  @ObservationIgnored private var changed = false
 
   init(app: AppModel, source: PickSource) {
     self.app = app
@@ -83,6 +85,36 @@ final class PickGridModel {
 
   func aspect(_ id: String) -> CGFloat { records[id]?.aspect ?? 1 }
 
+  /// The first load, and once more if photos were read meanwhile and it found nothing.
+  func start() async {
+    guard state != .ready else { return }
+    changed = false
+    await load()
+    if changed { await libraryChanged() }
+  }
+
+  /// Its photos come from the library as it's read; a search's matches and a Clean up kind are fixed when opened.
+  var fillsAsRead: Bool {
+    switch source {
+    case .screenshots, .pile: true
+    case .matches, .cleanUp: false
+    }
+  }
+
+  /// More photos were read: a grid that opened empty looks again, one load at a time. One with photos stays as it is
+  /// under the user's picks.
+  func libraryChanged() async {
+    changed = true
+    guard fillsAsRead, state == .ready, !reloading else { return }
+    reloading = true
+    while changed, sections.isEmpty {
+      changed = false
+      await load()
+      if state == .failed { state = .ready }  // the next change tries again
+    }
+    reloading = false
+  }
+
   func load() async {
     do {
       let found: [AssetRecord]
@@ -113,7 +145,7 @@ final class PickGridModel {
       }
       state = .ready
     } catch {
-      state = .failed
+      if !Task.isCancelled { state = .failed }
     }
   }
 

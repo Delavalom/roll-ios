@@ -43,6 +43,19 @@ struct SetPicksTests {
     #expect(picks.marked() == ["a", "d"])
   }
 
+  @Test func aFavoriteMarkedByHandStaysMarkedWhenTheSetsAreReadAgain() {
+    let groups = [group(["a", "b"], keeper: "a")], records = byId([photo("a"), photo("b", fav: true)])
+    var picks = SetPicks(groups: groups, records: records)
+    let set = picks.sets[0]
+    picks.toggle("b", in: set)
+    let saved = picks.keptToSave(in: set)
+    #expect(SetPicks(groups: groups, records: records, kept: saved, markedByHand: ["b"]).marked() == ["b"])
+    // The next visit starts careful again.
+    #expect(SetPicks(groups: groups, records: records, kept: saved).marked().isEmpty)
+    // Marked by hand never leaves a set with nothing that stays.
+    #expect(SetPicks(groups: groups, records: records, markedByHand: ["a", "b"]).marked().isEmpty)
+  }
+
   @Test func theLastShotThatStaysCantBeMarked() {
     var picks = SetPicks(groups: [group(["a", "b"], keeper: "a")], records: byId([photo("a"), photo("b")]))
     let set = picks.sets[0]
