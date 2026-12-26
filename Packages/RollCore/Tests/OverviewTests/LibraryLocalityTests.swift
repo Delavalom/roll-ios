@@ -93,6 +93,28 @@ struct LibraryLocalityTests {
     #expect(checker.checked.filter { $0.hasPrefix("s") }.count >= 10)
   }
 
+  @Test func smallerKnownCandidatesGetTheirTurnToo() async throws {
+    let repo = Repositories(try AppDatabase.inMemory())
+    try await repo.upsertAssets((0..<40).map { Fakes.shot("s\($0)", bytes: Int64($0 + 1) * 1_000, local: true) })
+    let checker = Fakes.FakeChecker(local: Set((0..<40).map { "s\($0)" }))
+    let ids = (0..<40).map { "s\($0)" }
+    for _ in 0..<60 {  // a new scanner each time, as at launch
+      _ = try await LocalityScanner(repositories: repo, checker: checker, budget: 10, calm: { true }).scan(ids)
+    }
+    #expect(Set(checker.checked).count == 40)
+    #expect(checker.checked.prefix(5) == ["s39", "s38", "s37", "s36", "s35"], "the largest every time")
+  }
+
+  @Test func scatteredTimeoutsDoNotSkipTheRest() async throws {
+    let repo = Repositories(try AppDatabase.inMemory())
+    try await repo.upsertAssets((0..<6).map { Fakes.shot("s\($0)", bytes: Int64(100 - $0)) } + [Self.plain("p", bytes: 5)])
+    let checker = Fakes.HangingChecker(local: ["p"], hung: ["s0", "s2", "s4"])
+    let scanner = LocalityScanner(repositories: repo, checker: checker, timeout: .milliseconds(100), calm: { true })
+    #expect(try await Self.round(scanner, (0..<6).map { "s\($0)" }) == 7)
+    #expect(try await repo.asset(id: "p")?.locality == .onDevice)
+    checker.releaseAsLocal()
+  }
+
   @Test func aDeadlineStopsTheScanAndKeepsWhatItFound() async throws {
     let repo = Repositories(try AppDatabase.inMemory())
     try await repo.upsertAssets([Fakes.shot("ok", bytes: 900), Fakes.shot("hung", bytes: 500), Fakes.shot("late", bytes: 100)])

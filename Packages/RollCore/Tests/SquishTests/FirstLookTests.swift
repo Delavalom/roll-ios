@@ -86,6 +86,16 @@ struct FirstLookTests {
     #expect(look.summary.foundOnDevice.map(\.kind) == [.screenshots, .bigVideos])
   }
 
+  @Test func aVideoPlacedJustBeforeStillGetsItsFormatRead() async throws {
+    let repo = Repositories(try AppDatabase.inMemory())
+    try await repo.upsertAssets([Fakes.video("v")])
+    let locality = LocalityScanner(repositories: repo, checker: AllLocal())
+    _ = try await locality.scan(["v"])
+    let look = try await CandidateChecks(repositories: repo, locality: locality,
+                                         formats: SquishFormatScreen(probe: Fakes.Probe(), repositories: repo)).firstLook()
+    #expect(look.checked == 0 && look.formats == 1 && look.summary.bigVideoSavingsOnDevice > 0)
+  }
+
   /// Home hears about its own candidates before the rest of the library is checked: that part can take a minute.
   @Test func candidatesReachHomeBeforeTheRestIsChecked() async throws {
     let repo = Repositories(try AppDatabase.inMemory())

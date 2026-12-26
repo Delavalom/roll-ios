@@ -29,6 +29,8 @@ public actor LocalityScanner {
     public var timedOut: Int
     /// Answers that differ from what was stored (a first answer does): the only ones written.
     public var changed: Int
+    /// The scan stopped because PhotoKit isn't answering (`maxConsecutiveTimeouts` in a row).
+    public var gaveUp = false
     public init(checked: Int = 0, local: Int = 0, iCloud: Int = 0, unanswered: Int = 0, timedOut: Int = 0, changed: Int = 0) {
       self.checked = checked; self.local = local; self.iCloud = iCloud; self.unanswered = unanswered
       self.timedOut = timedOut; self.changed = changed
@@ -84,7 +86,14 @@ public actor LocalityScanner {
       let rest = try await library(skipping: Set(candidateIDs))
       room -= min(rest.first.count + min(rest.again.count, Self.libraryRechecks), (budget - unchecked.count) / 2)
     }
-    return try await check((unchecked + known).prefix(room), until: deadline)
+    return try await check((unchecked + Self.turns(known, room: room - unchecked.count)).prefix(room), until: deadline)
+  }
+
+  /// Known candidates to check again when they don't all fit: the largest in half the room, the others by lot, so none
+  /// is counted as on this iPhone for good after iOS offloaded it.
+  private static func turns(_ known: [AssetRecord], room: Int) -> [AssetRecord] {
+    guard room > 0, known.count > room else { return known }
+    return known.prefix(room / 2) + known.dropFirst(room / 2).shuffled()
   }
 
   /// The rest of the library, once the candidates are done, in the `room` they left of the budget: never checked ones,
@@ -92,7 +101,7 @@ public actor LocalityScanner {
   public func scanLibrary(skipping candidateIDs: [String], after candidates: Result) async throws -> Result {
     let room = budget - candidates.checked
     // PhotoKit wasn't answering a moment ago: don't keep asking.
-    guard room > 0, candidates.timedOut < Self.maxConsecutiveTimeouts else { return Result() }
+    guard room > 0, !candidates.gaveUp else { return Result() }
     let rest = try await library(skipping: Set(candidateIDs))
     let again = rest.again.shuffled().prefix(min(Self.libraryRechecks, max(1, room / 4)))
     let ids = Array(rest.first.prefix(room - again.count)) + again
@@ -127,7 +136,10 @@ public actor LocalityScanner {
         result.unanswered += 1
         result.timedOut += 1
         inARow += 1
-        if inARow >= Self.maxConsecutiveTimeouts { break }
+        if inARow >= Self.maxConsecutiveTimeouts {
+          result.gaveUp = true
+          break
+        }
         continue
       }
       inARow = 0

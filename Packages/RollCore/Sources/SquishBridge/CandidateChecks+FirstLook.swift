@@ -45,7 +45,7 @@ extension CandidateChecks {
       stopped = await !turn(clips, areVideos: true, until: deadline, &look)
     }
     look.elapsed = ContinuousClock.now - start
-    if look.checked > 0 { look.summary = try await home.scan() }
+    if look.checked + look.formats > 0 { look.summary = try await home.scan() }
     return look
   }
 
@@ -57,13 +57,13 @@ extension CandidateChecks {
       let placed = try await locality.scan(ids, until: deadline)
       look.checked += placed.checked
       look.local += placed.local
-      if areVideos, placed.local > 0 {
+      if areVideos {
         let onPhone = Set(try await repositories.assetsSlim(ids: ids).filter { $0.locality == .onDevice }.map(\.id))
         let passed = try await repositories.passedVideoProbes()
         look.formats += try await formats.probe(ids.filter { onPhone.contains($0) && !passed.contains($0) },
                                                 until: deadline).recorded
       }
-      return placed.timedOut < LocalityScanner.maxConsecutiveTimeouts
+      return !placed.gaveUp
     } catch {
       return false
     }
