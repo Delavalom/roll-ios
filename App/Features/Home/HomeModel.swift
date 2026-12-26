@@ -52,9 +52,9 @@ final class HomeModel {
   }
 
   /// The duplicate groups a delete is planned with, matching the Store as of now: `summary` can be some seconds old (45
-  /// while indexing), and a kept shot edited since then no longer protects anything.
-  func groupsForDelete() async -> [DuplicateGroup] {
-    (try? await scan.scan())?.groups ?? summary.groups
+  /// while indexing), and a kept shot edited since then no longer protects anything. Throws rather than use old groups.
+  func groupsForDelete() async throws -> [DuplicateGroup] {
+    try await scan.scan(strict: true).groups
   }
 
   /// "You can free about X on this iPhone": only originals on the device, capped at the space in use.
