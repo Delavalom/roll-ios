@@ -101,13 +101,13 @@ Packages/RollCore/        Local SwiftPM package; one target per module
                           IndexRepository/VectorSink protocols; ThermalGate; IndexScheduler (BGProcessingTask, iOS)
 UITests/                  SmokeTests: launch, and the seeded flow (onboarding → taste scan → Screenshots → swipe 5 →
                           apply → system delete alert → count drops by 5); PaywallTests: the one-time price, terms and
-                          links (needs RC_PUBLIC_KEY + network); OnboardingPitchTests: the paywall after the taste scan repeats its number; FindFlowTests: search → Make album → album created (adds to an album, deletes nothing), plus a tour with -UITestNoRefusal (the stub embedder never clears the nothing-found test). DEBUG launch args -UITestStubEmbedder,
-                          -UITestSkipPaywall, -UITestResetState (keeps the squish journal while a squish is open),
+                          links (local price, no key; the Test Store offering only with `TEST_RUNNER_ROLL_TEST_STORE=1`); OnboardingPitchTests: the paywall repeats the taste scan's number; FindFlowTests: search → Make album (deletes nothing), plus a tour with -UITestNoRefusal (the stub embedder never clears the nothing-found test). DEBUG launch args -UITestStubEmbedder,
+                          -UITestSkipPaywall, -UITestLocalPlan, -UITestResetState (keeps the squish journal while a squish is open),
                           -UITestOpen paywall|squish, -UITestTab. DeviceQATests: device QA (docs/qa/); -QAAlbum runs
                           use their own database under Application Support/qa
 Roll.storekit             Local StoreKit config (roll_pro_lifetime, $14.99 once). The Run action of the Roll scheme only (project.yml), so it applies
                           when Xcode runs the app (Cmd-R); simctl launches, `xcodebuild test`, Release and archives
-                          use the App Store. Keep it in step with App Store Connect.
+                          use the App Store. Only reaches Cmd-R on an iPhone, without -UITest/-QA arguments. Keep it in step with App Store Connect.
 scripts/                  seed_sim.sh + make_seed_media.py (Roll-QA), gen_status.py (STATUS.md), device_udid.py,
                           make_test_fixtures.py, qa_restock.sh + make_qa_restock_media.py (device QA album restock,
                           -QARestock), check_release_no_qa.sh (`just release-check`: no DEBUG QA code in
