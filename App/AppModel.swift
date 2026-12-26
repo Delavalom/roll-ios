@@ -197,6 +197,9 @@ final class AppModel {
     observeProgress()
     setup.observe()
     Task { try? await ensurePresetSwipefiles() }
+    #if DEBUG
+    Task { await applyFreeLeftForUITest() }
+    #endif
     if inBackground, access.canRead {
       loadModel()  // iOS relaunched Roll for the model's download: no scan runs here, so it carries on
     } else {

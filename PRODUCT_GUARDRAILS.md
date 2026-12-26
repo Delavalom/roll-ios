@@ -51,7 +51,9 @@ a feed or a backup service.
   removed. [OnThisDay.pick, OnThisDayModel]
 - **Give the first 50 applied items for free**, counted only after a change succeeds. A declined system prompt
   costs nothing. Album adds are free (`FreeQuota.countsAlbumAdds` false, founder 2026-11-16): adding to an album
-  frees no space, and one trip album would otherwise use up the free tier. Deletes and squishes count. [ADR-0003, FreeQuota]
+  frees no space, and one trip album would otherwise use up the free tier. Deletes and squishes count. The card
+  stack says how many are left before anyone swipes past them, and the done screen says what the limit held back.
+  [ADR-0003, FreeQuota, docs/data-rules/free-limit.md]
 - **Ask for a rating rarely.** iOS's own prompt, only on the done screen of a cleanup that worked (10 items or more,
   nothing failed, no Roll Pro notice), once per version and at most every 120 days. Never in onboarding, and never
   "are you happy?" first. [founder 2026-12-26, Overview/RatingAsk.swift]
@@ -77,6 +79,8 @@ a feed or a backup service.
 - **Hide candidates to push a decision.** "Looks done" is a hint only. Weak matches are labeled "weaker match".
   [spec §5]
 - **Gate the free tier behind the paywall.** It can be closed, and the free tier keeps working. [PaywallView]
+- **Let someone work past the free limit without saying so first.** Never a surprise at the last step.
+  [docs/data-rules/free-limit.md]
 
 ## Tone inside the app
 

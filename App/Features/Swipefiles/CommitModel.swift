@@ -1,4 +1,5 @@
 import Commit
+import Entitlements
 import Foundation
 import Observation
 import Overview
@@ -35,9 +36,13 @@ final class CommitModel {
   private(set) var phase: Phase = .loading
   private(set) var plan = CommitPlan()
   private(set) var progressText: String?
+  /// Items the free limit held back from the last run, still queued. The done screen says so.
+  private(set) var heldBack = 0
 
   @ObservationIgnored private let app: AppModel
   @ObservationIgnored private var committer: PhotoKitCommitter?
+  /// What this sheet applied before Roll Pro was unlocked for the rest; every later report includes it.
+  @ObservationIgnored private var earlier = CommitReport()
   @ObservationIgnored private var squishSeen: [String] = []
 
   init(app: AppModel, swipefileIds: [String], keep4K: Bool = false, allowNetwork: Bool = false) {
@@ -116,6 +121,17 @@ final class CommitModel {
     return false
   }
 
+  /// The paywall closed. Unlocked from a finished run: plan what it held back, right here. Closed without unlocking, a
+  /// finished run stays on screen.
+  func paywallClosed() async {
+    if let report {
+      guard isPro, heldBack > 0 else { return }
+      earlier = report
+      heldBack = 0
+    }
+    await load()
+  }
+
   func apply() async {
     guard canApply else { return }
     phase = .applying
@@ -138,7 +154,7 @@ final class CommitModel {
   /// Planned deletes that didn't happen because the run stopped.
   var deletesNotApplied: Int {
     guard case .stopped(let report, _) = phase else { return 0 }
-    return max(0, plan.deletes.count - report.deleted.count)
+    return max(0, plan.deletes.count + earlier.deleted.count - report.deleted.count)
   }
 
   /// After a declined squish prompt or a failure: ask again to delete the originals of the verified copies.
@@ -185,16 +201,25 @@ final class CommitModel {
     }
     do {
       switch try await body(progress) {
-      case .applied(let report): phase = .done(report)
-      case .cancelled(let report): phase = .cancelled(report)
+      case .applied(let report):
+        heldBack = await stillHeldBack()
+        phase = .done(earlier.followed(by: report))
+      case .cancelled(let report): phase = .cancelled(earlier.followed(by: report))
       }
     } catch let failure as CommitFailure {
-      phase = .stopped(failure.report, Self.reason(for: failure.underlying))
+      phase = .stopped(earlier.followed(by: failure.report), Self.reason(for: failure.underlying))
     } catch {
       phase = .failed("Photos couldn't make the change.")
     }
     progressText = nil
     app.bumpLibrary()
+  }
+
+  /// The plan's held back items that are still queued (a delete may have taken the last shot of a set off the queue).
+  private func stillHeldBack() async -> Int {
+    guard plan.blockedByQuota > 0 else { return 0 }
+    let waiting = try? await app.quota.allowance(for: swipefileIds).here
+    return min(plan.blockedByQuota, waiting ?? plan.blockedByQuota)
   }
 
   /// Why a run stopped, in the squish refusal's terms (needs Full Access, not enough space, ...). Failures that aren't

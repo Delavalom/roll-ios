@@ -1,5 +1,6 @@
 #if DEBUG
 import Embedding
+import Entitlements
 import Foundation
 import ModelInstall
 import Store
@@ -21,6 +22,13 @@ extension AppModel {
     for key in [SetupModel.startedKey, SetupModel.finishedOnceKey, SetupModel.notifyKey, SetupModel.notifiedKey] {
       defaults.removeObject(forKey: key)
     }
+  }
+
+  /// `-UITestFreeLeft <n>`: at least all but `n` of the free cleanups are spent, so a few swipes reach the limit.
+  func applyFreeLeftForUITest(_ arguments: [String] = ProcessInfo.processInfo.arguments) async {
+    guard let i = arguments.firstIndex(of: "-UITestFreeLeft"), i + 1 < arguments.count, let left = Int(arguments[i + 1]),
+          let remaining = try? await quota.remaining() else { return }
+    _ = try? await quota.consumeUpTo(remaining - left)
   }
 }
 

@@ -1,3 +1,4 @@
+import Entitlements
 import Foundation
 import Library
 import Observation
@@ -34,6 +35,9 @@ final class SwipeReviewModel {
   /// The images of the top cards (prefetched, cancelled when swiped away).
   let images: CardImages
   private(set) var queued = CategoryTotal.zero
+  /// The free limit as this pile meets it. Nil with Roll Pro, and for an album pile (album adds are free).
+  var allowance: FreeAllowance? { app.entitlements.isPro || swipefile.action == .album ? nil : measured }
+  private var measured: FreeAllowance?
   private(set) var looksDone = false
   private(set) var canUndo = false
   /// This session's swipes, oldest first (undo takes the last one off): the learning sticker reads them.
@@ -224,6 +228,7 @@ final class SwipeReviewModel {
   }
 
   private func refreshQueued() async {
+    if let now = try? await app.quota.allowance(for: [swipefile.id]) { measured = now }
     guard let decisions = try? await app.repositories.queued(for: swipefile.id),
           let records = try? await app.repositories.assets(ids: decisions.map(\.assetId)) else { return }
     let live = records.filter { !$0.deleted }

@@ -66,7 +66,7 @@ struct CommitSheet: View {
         onClose?(model.report)
         model.closed()
       }
-      .sheet(isPresented: $showingPaywall, onDismiss: { Task { await model.load() } }) {
+      .sheet(isPresented: $showingPaywall, onDismiss: { Task { await model.paywallClosed() } }) {
         PaywallView(provider: app.entitlements, pitch: app.home.paywallPitch) { showingPaywall = false }
       }
     }
@@ -209,6 +209,9 @@ struct CommitSheet: View {
     } else {
       let tidied = CommitModel.refusals(in: report).isEmpty
       Outcome(ring: tidied, title: tidied ? "Queue tidied up" : "Nothing was squished", message: nil)
+    }
+    if model.heldBack > 0 {
+      HeldBackNotice(count: model.heldBack, squish: !model.keepsQueue) { showingPaywall = true }
     }
     if !report.squished.isEmpty {
       Block(label: "Saved per item") {
