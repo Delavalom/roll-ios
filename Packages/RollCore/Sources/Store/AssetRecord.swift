@@ -89,6 +89,9 @@ public struct AssetRecord: Codable, Sendable, Equatable, Identifiable, Fetchable
   public var locationChecked: Bool
   /// The moment this photo belongs to (v11, `EventRecord`), written by the event pass only.
   public var eventId: String?
+  /// The library's edit date (v13, seconds since 1970), library-owned: 0 when never edited, nil when not read yet.
+  /// Another date means other pixels, so sync has the photo analysed again (`Repositories.upsertAssets`).
+  public var edited: Double?
 
   /// From the original-resource check only (`originalLocal`). `cloudOnly` is about thumbnails, not this.
   public var locality: AssetLocality {
@@ -106,7 +109,7 @@ public struct AssetRecord: Codable, Sendable, Equatable, Identifiable, Fetchable
               phash: UInt64? = nil, featurePrint: Data? = nil, deleted: Bool = false, deletedAt: Double? = nil,
               attempts: Int = 0, modified: Double? = nil, source: AnalysisSource? = nil, previewSide: Int? = nil,
               originalLocal: Bool? = nil, lat: Double? = nil, lon: Double? = nil, locationChecked: Bool = false,
-              eventId: String? = nil) {
+              eventId: String? = nil, edited: Double? = nil) {
     self.id = id; self.mediaType = mediaType; self.subtypes = subtypes; self.created = created
     self.pixelW = pixelW; self.pixelH = pixelH; self.duration = duration; self.isFavorite = isFavorite
     self.burstId = burstId; self.uti = uti; self.estBytes = estBytes; self.cloudOnly = cloudOnly
@@ -116,12 +119,13 @@ public struct AssetRecord: Codable, Sendable, Equatable, Identifiable, Fetchable
     self.modified = modified; self.source = source; self.previewSide = previewSide
     self.originalLocal = originalLocal
     self.lat = lat; self.lon = lon; self.locationChecked = locationChecked; self.eventId = eventId
+    self.edited = edited
   }
 
   private enum CodingKeys: String, CodingKey {
     case id, mediaType, subtypes, created, pixelW, pixelH, duration, isFavorite, burstId, uti, estBytes, cloudOnly
     case embedded, signalsDone, blur, aesthetic, isUtility, sensitive, featurePrint, deleted, deletedAt, attempts, modified
-    case source, previewSide, originalLocal, lat, lon, locationChecked, eventId
+    case source, previewSide, originalLocal, lat, lon, locationChecked, eventId, edited
     case phashBits = "phash"
   }
 }

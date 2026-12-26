@@ -27,7 +27,11 @@ struct RecordingRepo: IndexRepository {
   let base: Repositories
   let log: EventLog
 
-  func upsertAssets(_ records: [AssetRecord]) async throws { try await base.upsertAssets(records) }
+  func upsertAssets(_ records: [AssetRecord], contentChanged: Set<String>) async throws -> [String] {
+    let reset = try await base.upsertAssets(records, contentChanged: contentChanged)
+    if !reset.isEmpty { log.append("reset:\(reset.count)") }
+    return reset
+  }
   func assetRefs(ids: [String]?) async throws -> [AssetRef] { try await base.assetRefs(ids: ids) }
   func markDeleted(_ ids: [String], at date: Date) async throws { try await base.markDeleted(ids, at: date) }
   func pendingAssetIds(includingEmbedding: Bool, includingCloudOnly: Bool) async throws -> [String] {
@@ -45,10 +49,6 @@ struct RecordingRepo: IndexRepository {
     return try await base.clearEmbedded(ids: ids)
   }
   func deletedEmbeddedIds() async throws -> [String] { try await base.deletedEmbeddedIds() }
-  func resetForContentChange(ids: [String]) async throws -> Int {
-    log.append("reset:\(ids.count)")
-    return try await base.resetForContentChange(ids: ids)
-  }
   func assets(ids: [String]) async throws -> [AssetRecord] { try await base.assets(ids: ids) }
   func previewAssetIds() async throws -> [String] { try await base.previewAssetIds() }
   func typeLookupCandidates(minPixels: Int, excludingSubtypes: Int, limit: Int) async throws -> [String] {

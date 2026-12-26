@@ -16,43 +16,14 @@ public struct Repositories: Sendable {
 
   // MARK: - Assets
 
-  private static let libraryColumns = [
+  static let libraryColumns = [
     "mediaType", "subtypes", "created", "pixelW", "pixelH", "duration", "isFavorite", "burstId", "uti", "estBytes",
-    "modified", "lat", "lon", "locationChecked",
+    "modified", "lat", "lon", "locationChecked", "edited",
   ]
-  private static let allColumns = ["id"] + libraryColumns + [
+  static let allColumns = ["id"] + libraryColumns + [
     "cloudOnly", "embedded", "signalsDone", "blur", "aesthetic", "isUtility", "sensitive", "phash", "featurePrint", "deleted",
     "deletedAt", "attempts", "source", "previewSide", "originalLocal", "eventId",
   ]
-
-  /// `uti` is the one library column that can arrive empty: `PhotoLibrary.fetchAll()` returns `uti: nil`
-  /// (resource lookups are slow), so a nil must not erase a UTI stored earlier. Everything else is
-  /// overwritten by the library's current value.
-  private static func updateAssignment(_ column: String) -> String {
-    column == "uti" ? "uti = COALESCE(excluded.uti, asset.uti)" : "\(column) = excluded.\(column)"
-  }
-
-  private static let upsertSQL = """
-    INSERT INTO asset (\(allColumns.joined(separator: ", ")))
-    VALUES (\(allColumns.map { ":" + $0 }.joined(separator: ", ")))
-    ON CONFLICT(id) DO UPDATE SET \(libraryColumns.map(updateAssignment).joined(separator: ", ")), deleted = 0,
-      deletedAt = NULL
-    """
-
-  /// Idempotent: inserts new assets as given; for assets already stored, overwrites only the
-  /// library-owned metadata (a nil `uti` keeps the stored one) and clears `deleted`, so computed signals
-  /// and the `embedded` flag survive a re-sync. Runs in batches of 500, one transaction each.
-  public func upsertAssets(_ records: [AssetRecord]) async throws {
-    for start in stride(from: 0, to: records.count, by: Self.batchSize) {
-      let batch = Array(records[start..<min(start + Self.batchSize, records.count)])
-      try await database.writer.write { db in
-        let statement = try db.cachedStatement(sql: Self.upsertSQL)
-        for record in batch {
-          try statement.execute(arguments: StatementArguments(record.databaseDictionary))
-        }
-      }
-    }
-  }
 
   /// Overwrites whole rows (inserting missing ones), including `deleted`. For fixtures only:
   /// production code commits signals with `commitSignals` and flags with `markEmbedded`.
@@ -255,24 +226,6 @@ public struct Repositories: Sendable {
   public func deletedEmbeddedIds() async throws -> [String] {
     try await database.writer.read { db in
       try String.fetchAll(db, sql: "SELECT id FROM asset WHERE deleted = 1 AND embedded = 1 ORDER BY id")
-    }
-  }
-
-  /// The pixels changed (an edit, or a revert): clears `signalsDone`, `embedded`, `cloudOnly` and
-  /// `attempts` so the asset is indexed again. The old signal values stay until new ones are committed.
-  /// Returns how many rows changed. The caller removes the old vectors afterwards.
-  @discardableResult
-  public func resetForContentChange(ids: [String]) async throws -> Int {
-    guard !ids.isEmpty else { return 0 }
-    return try await database.writer.write { db in
-      var changed = 0
-      for start in stride(from: 0, to: ids.count, by: Self.batchSize) {
-        let batch = Array(ids[start..<min(start + Self.batchSize, ids.count)])
-        changed += try AssetRecord.filter(keys: batch).updateAll(
-          db, Column("signalsDone").set(to: false), Column("embedded").set(to: false),
-          Column("cloudOnly").set(to: false), Column("attempts").set(to: 0))
-      }
-      return changed
     }
   }
 
