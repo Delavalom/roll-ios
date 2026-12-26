@@ -16,9 +16,14 @@ final class FreeLimitFlowTests: XCTestCase {
     app.launch()
     let card = app.buttons["home.card.screenshots"]
     XCTAssertTrue(card.waitForExistence(timeout: 60))
-    waitUntil(timeout: 60) { card.label.contains(/\d+ screenshots/) }  // opened earlier, the pile is still empty
-    sleep(5)
+    waitUntil(timeout: 60) { card.label.contains(/\d+ screenshots/) }
     card.tap()
+    // A pile opened while photos are still being read is empty: back, and open it again.
+    for _ in 0..<12 where app.staticTexts["All caught up"].waitForExistence(timeout: 4) {
+      app.buttons["Back"].tap()
+      sleep(5)
+      card.tap()
+    }
 
     let left = app.staticTexts["swipe.freeLeft"], notice = app.buttons["swipe.freeLimit"]
     XCTAssertTrue(left.waitForExistence(timeout: 30), "the pile doesn't say how many are free")
