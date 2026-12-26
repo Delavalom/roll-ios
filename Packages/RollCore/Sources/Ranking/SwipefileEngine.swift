@@ -41,6 +41,11 @@ public actor SwipefileEngine {
     /// `lowConfidenceBelow` (still dealt: retrieval is rank-based); for untrained ones its z is under
     /// `Fold.defaultRatio` x the pile's best.
     public var lowConfidence: Bool = false
+
+    public init(id: String, score: Float, estBytes: Int64, mediaType: Int, lowConfidence: Bool = false) {
+      self.id = id; self.score = score; self.estBytes = estBytes; self.mediaType = mediaType
+      self.lowConfidence = lowConfidence
+    }
   }
 
   public enum EngineError: Error, Equatable {

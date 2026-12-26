@@ -41,6 +41,7 @@ let package = Package(
     .library(name: "Memories", targets: ["Memories"]),
     .library(name: "Setup", targets: ["Setup"]),
     .library(name: "Dither", targets: ["Dither"]),
+    .library(name: "OnThisDay", targets: ["OnThisDay"]),
   ],
   dependencies: [
     gemma,
@@ -65,7 +66,7 @@ let package = Package(
     .target(name: "Monitor"),
     .target(name: "Entitlements", dependencies: ["Store"]),
     .target(name: "Commit", dependencies: ["Store", "Library", "Entitlements"]),
-    .target(name: "Overview", dependencies: ["Store", "Ranking", "Dedupe", "Signals", "Squish", "Library", "Memories"]),
+    .target(name: "Overview", dependencies: ["Store", "Ranking", "Dedupe", "Signals", "Squish", "Library", "Memories", "OnThisDay"]),
     // Conforms Squish's ReplaceFlow to Commit's SquishRunner, so neither target depends on the other.
     .target(name: "SquishBridge", dependencies: ["Commit", "Squish", "Store", "Library", "Overview"]),
     // Memory reel planning: pure, no dependencies.
@@ -74,6 +75,8 @@ let package = Package(
     .target(name: "Setup"),
     // The done screen's dither wave: the matrix, the waves and the sweep as pure math (the app draws it).
     .target(name: "Dither"),
+    // "On this day": which days match, the streak, and what the widget reads. The widget links only this.
+    .target(name: "OnThisDay"),
 
     .testTarget(name: "EmbeddingTests", dependencies: ["Embedding", "ModelInstall"]),
     .testTarget(name: "ModelInstallTests", dependencies: ["ModelInstall"]),
@@ -91,14 +94,15 @@ let package = Package(
     .testTarget(name: "MemoriesTests", dependencies: ["Memories"]),
     .testTarget(name: "SetupTests", dependencies: ["Setup"]),
     .testTarget(name: "DitherTests", dependencies: ["Dither"]),
-    .testTarget(name: "OverviewTests", dependencies: ["Overview", "Store", "Ranking", "Signals", "Squish", "Memories"]),
+    .testTarget(name: "OnThisDayTests", dependencies: ["OnThisDay"]),
+    .testTarget(name: "OverviewTests", dependencies: ["Overview", "Store", "Ranking", "Signals", "Squish", "Memories", "OnThisDay"]),
   ]
 )
 
 if !hasGemma {
   let standalone: Set<String> = ["Library", "Signals", "Monitor", "ModelInstall", "Places", "Memories", "Setup", "LibraryTests",
                                  "SignalsTests", "MonitorTests", "ModelInstallTests", "PlacesTests", "MemoriesTests",
-                                 "SetupTests", "Dither", "DitherTests"]
+                                 "SetupTests", "Dither", "DitherTests", "OnThisDay", "OnThisDayTests"]
   package.dependencies = []
   package.targets = package.targets.filter { standalone.contains($0.name) }
   package.products = package.products.filter { standalone.contains($0.name) }

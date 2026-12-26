@@ -11,6 +11,12 @@ public protocol SwipeDeck: Sendable {
   func record(swipefileId: String, assetId: String, verdict: Verdict) async throws -> Bool
   func undo(swipefileId: String, assetId: String) async throws
   func isLikelyExhausted(swipefileId: String) async throws -> Bool
+  /// The card couldn't be shown and was passed over: no decision.
+  func skipped(assetId: String)
+}
+
+extension SwipeDeck {
+  public func skipped(assetId: String) {}
 }
 
 extension SwipefileEngine: SwipeDeck {}

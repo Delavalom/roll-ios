@@ -85,7 +85,7 @@ final class SwipeReviewModel {
   /// Whether swipes here train the pile: the engine is attached and the pile ranks by its photos (not by size, and
   /// not on the signal deck). Training itself starts once the pile has enough decisions (`SwipefileEngine`).
   var learns: Bool {
-    guard let deck, !(deck is SignalDeck) else { return false }
+    guard let deck, !(deck is SignalDeck), !(deck is OnThisDayDeck) else { return false }
     return Preset(swipefile: swipefile)?.ranksByBytes != true
   }
 
@@ -136,7 +136,9 @@ final class SwipeReviewModel {
   }
 
   private func skipTop() {
-    skipped.insert(cards.removeFirst().id)
+    let card = cards.removeFirst()
+    skipped.insert(card.id)
+    deck?.skipped(assetId: card.id)
     let previous = pending
     pending = Task {
       await previous?.value
