@@ -152,6 +152,8 @@ public actor Indexer {
 
   // Serialised operations.
   var libraryChain: Task<SyncReport, Error>?
+  /// When photos gone for good were last forgotten in this process (`forgetGonePhotos`).
+  var lastForget: ContinuousClock.Instant?
   var swapChain: Task<Void, Error>?
 
   // Runs.

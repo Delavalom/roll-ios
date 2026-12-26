@@ -4,7 +4,8 @@ import Synchronization
 /// A counter of committed transactions that changed anything ranking reads from `asset`: an inserted or removed row,
 /// or an update of one of `Repositories.rankingColumns`. An in-memory candidate pool stamped with the generation read
 /// **before** its SQL read is current while the generation is unchanged. Updates of other columns (locality, type
-/// lookups, attempts) and rolled-back transactions leave it alone, and so do decisions (ranking reads those per call).
+/// lookups, attempts) and rolled-back transactions leave it alone, and so do decisions (ranking reads those per call) and
+/// `Repositories.forgetGonePhotos` (it only writes rows that left the library).
 ///
 /// GRDB calls it on the writer's queue after each commit, so every writer of this database is seen as long as it goes
 /// through GRDB (the app has one writer). Get one from `Repositories.observeRankingChanges()`; it observes for as long
