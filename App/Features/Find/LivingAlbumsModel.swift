@@ -7,8 +7,8 @@ import Store
 /// Living albums (`SavedSearchRecord`): after indexing drains, the event pass regroups the library, then each saved
 /// search is asked for photos added since it last ran (`SwipefileEngine.newMatches` with `FindConfig.shipping`).
 /// Offers wait in `inbox` ("12 new photos for Soccer" on Home) until the person reviews them; nothing is added
-/// silently. Acting on an offer (adding some, or "Not now") stores its watermark so the same photos aren't offered
-/// again, and photos left out are passed over in the album's queue.
+/// silently. Acting on an offer (adding some, or "Not now") passes over every photo shown and not added in the album's
+/// queue, so it's never offered again (`AlbumQueue.resolveOffer`), and stores the offer's watermark.
 ///
 /// The saved search keeps the query and album, not a config: it re-runs with whatever `FindConfig.shipping` is at the
 /// time, so tuning Find improves living albums too.
@@ -52,13 +52,12 @@ final class LivingAlbumsModel {
 
   func savedSearches() async -> [SavedSearchRecord] { (try? await repositories.savedSearches()) ?? [] }
 
-  /// The person acted on an offer: it leaves the inbox, its watermark is stored, and `passed` (offered photos they
-  /// left out) won't be offered for this album again.
-  func resolve(_ savedSearchId: String, passed: [String] = []) async {
-    guard let item = inbox.resolve(savedSearchId) else { return }
-    if !passed.isEmpty { try? await AlbumQueue.pass(album: item.albumName, ids: passed, repositories: repositories) }
-    try? await repositories.markSavedSearchRun(id: savedSearchId, lastSeenRowid: item.watermark,
-                                               at: Date().timeIntervalSince1970)
+  /// The person acted on the photos an offer showed them: `picked` were added (none for "Not now"), and the rest
+  /// won't be offered for this album again.
+  func resolve(_ savedSearchId: String, album: String, shown: [String], picked: [String] = []) async {
+    let watermark = inbox.resolve(savedSearchId, shown: shown)
+    try? await AlbumQueue.resolveOffer(savedSearchId: savedSearchId, album: album, shown: shown, picked: picked,
+                                       watermark: watermark, repositories: repositories)
   }
 
   /// The review grid for an offer: every new photo selected (the person can still leave any out).

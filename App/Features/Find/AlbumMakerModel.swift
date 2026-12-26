@@ -14,8 +14,7 @@ final class AlbumMakerModel {
     case working
     /// Some of the selection is past the free quota: `allowed` can still be added now.
     case quota(blocked: Int, allowed: Int)
-    /// `added` photos went into `album` (0: they were all in it already).
-    case created(album: String, added: Int)
+    case created(AlbumOutcome)
     case failed(String)
   }
 
@@ -61,7 +60,7 @@ final class AlbumMakerModel {
         return
       }
       if plan.isEmpty {
-        await finished(album: album, added: [])
+        await finished(AlbumOutcome(album: album, plan: plan))
         return
       }
       await apply()
@@ -81,7 +80,7 @@ final class AlbumMakerModel {
     progressText = nil
     switch commit.phase {
     case .done(let report):
-      await finished(album: album, added: report.addedToAlbums.values.flatMap { $0 })
+      await finished(AlbumOutcome(album: album, plan: commit.plan, report: report))
     case .cancelled:
       phase = .editing
     case .stopped, .failed:
@@ -100,22 +99,24 @@ final class AlbumMakerModel {
 
   func backToEditing() { phase = .editing }
 
-  private func finished(album: String, added: [String]) async {
-    self.added = added
-    phase = .created(album: album, added: added.count)
+  private func finished(_ outcome: AlbumOutcome) async {
+    added = outcome.added
+    phase = .created(outcome)
     if let saved = draft.savedSearchId {
-      let chosen = Set(selection.orderedSelection)
-      await app.living.resolve(saved, passed: draft.ids.filter { !chosen.contains($0) })
+      await app.living.resolve(saved, album: draft.name, shown: draft.ids, picked: selection.orderedSelection)
       keepUpdated = .alreadyKept
+    } else if outcome.isEmpty {
+      keepUpdated = .unavailable  // there may be no album to keep updated
     } else {
-      keepUpdated = KeepUpdatedOffer.state(query: draft.query, seeds: draft.seeds, albumName: album,
+      keepUpdated = KeepUpdatedOffer.state(query: draft.query, seeds: draft.seeds, albumName: outcome.album,
                                            saved: await app.living.savedSearches())
     }
   }
 
   /// "Keep this album updated": a saved search for the query, adding nothing now.
   func keepAlbumUpdated() async {
-    guard keepUpdated == .available, let query = draft.query, case .created(let album, _) = phase else { return }
+    guard keepUpdated == .available, let query = draft.query, case .created(let outcome) = phase else { return }
+    let album = outcome.album
     savingKeep = true
     defer { savingKeep = false }
     do {
@@ -130,6 +131,6 @@ final class AlbumMakerModel {
   /// "Not now" on a living album's offer: nothing is added, and these photos aren't offered again.
   func dismissOffer() async {
     guard let saved = draft.savedSearchId else { return }
-    await app.living.resolve(saved)
+    await app.living.resolve(saved, album: draft.name, shown: draft.ids)
   }
 }

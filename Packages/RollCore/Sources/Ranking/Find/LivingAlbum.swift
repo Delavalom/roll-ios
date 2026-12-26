@@ -7,7 +7,9 @@ import Store
 ///
 /// **New** means asset rowid > the watermark (`SavedSearchRecord.lastSeenRowid`): rowids only grow as photos are
 /// added, so it needs no clock. **The next watermark** stops before the first photo not embedded yet, so a photo that
-/// arrives before its vector is offered on a later run instead of being skipped forever, and it never moves back.
+/// arrives before its vector is offered on a later run instead of being skipped forever, and it never moves back. A
+/// photo that never gets a vector therefore holds it for good, and photos above it are looked at again on every run:
+/// what keeps an answered offer from coming back is the pile's decisions (`decided`), never the watermark alone.
 public enum LivingAlbum {
   /// A pile's classifier must give a new match at least this probability. 0.5 is the classifier's own "keep" line
   /// (`SwipefileEngine.lowConfidenceBelow`): a living album should add what the user would keep, not what they'd swipe

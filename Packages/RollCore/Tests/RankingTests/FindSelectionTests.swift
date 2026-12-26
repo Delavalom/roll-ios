@@ -124,8 +124,8 @@ struct LivingAlbumInboxTests {
     var inbox = LivingAlbumInbox()
     inbox.receive(LivingAlbum.Offer(ids: ["a"], watermark: 9), for: soccer)
     inbox.receive(LivingAlbum.Offer(ids: ["b"], watermark: 4), for: dog)
-    #expect(inbox.resolve("s")?.watermark == 9)
-    #expect(inbox.resolve("s") == nil)
+    #expect(inbox.resolve("s", shown: ["a"]) == 9)
+    #expect(inbox.resolve("s", shown: ["a"]) == nil)
     inbox.keep(only: [])
     #expect(inbox.items.isEmpty)
   }

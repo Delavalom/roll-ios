@@ -1,6 +1,7 @@
 import Foundation
 import Entitlements
 import Store
+import Synchronization
 #if canImport(Photos) && os(iOS)
 import Photos
 #endif
@@ -21,7 +22,10 @@ public enum CommitProgress: Sendable, Equatable {
 /// What a commit did. Everything listed here really happened and is already recorded in the Store.
 public struct CommitReport: Sendable, Equatable {
   public var deleted: [String] = []
+  /// Album title → photos that weren't in it and now are.
   public var addedToAlbums: [String: [String]] = [:]
+  /// Album title → photos that were in it already, so nothing changed for them.
+  public var alreadyInAlbums: [String: [String]] = [:]
   /// Originals replaced by their smaller copy.
   public var squished: [SquishedCopy] = []
   /// Squishes whose original changed (or whose copy vanished) before the delete; their originals were kept and stay
@@ -75,8 +79,9 @@ enum CommitLibraryError: Error, Equatable {
 protocol CommitLibrary: Sendable {
   /// Deletes in one change request (one system prompt). Throws `CommitLibraryError.userCancelled` on a user cancel.
   func delete(_ ids: [String]) async throws
-  /// In one change request: finds the user album titled `name` (or creates it) and adds the assets.
-  func addToAlbum(named name: String, _ ids: [String]) async throws
+  /// In one change request: finds the user album titled `name` (or creates it) and adds the assets it doesn't hold
+  /// yet. Returns what the album itself said.
+  func addToAlbum(named name: String, _ ids: [String]) async throws -> AlbumAdd
 }
 
 // MARK: - Committer
@@ -135,9 +140,15 @@ public final class PhotoKitCommitter: Sendable {
       guard !ids.isEmpty else { continue }
       if Task.isCancelled { return .cancelled(run.report) }
       progress?(.addingToAlbum(name: name))
-      if let stop = try await change(run.report, { try await self.library.addToAlbum(named: name, ids) }) { return stop }
-      run.report.addedToAlbums[name] = ids
-      try await settle(&run, ids.map { .album(name: name, assetId: $0) }, deleted: [])
+      var result = AlbumAdd()
+      if let stop = try await change(run.report, { result = try await self.library.addToAlbum(named: name, ids) }) {
+        return stop
+      }
+      if !result.added.isEmpty { run.report.addedToAlbums[name] = result.added }
+      if !result.alreadyIn.isEmpty { run.report.alreadyInAlbums[name] = result.alreadyIn }
+      let charged = !albumAddsCount ? [] : result.added.map { CommitOperation.album(name: name, assetId: $0) }
+        .filter { !plan.readds.contains($0) }
+      try await settle(&run, ids.map { .album(name: name, assetId: $0) }, deleted: [], charging: charged)
     }
 
     // 3. Squishes.
@@ -229,13 +240,14 @@ public final class PhotoKitCommitter: Sendable {
     }
   }
 
-  /// Records a change that succeeded, then spends quota for the assets it changed that this run hasn't charged yet.
-  private func settle(_ run: inout Run, _ ops: [CommitOperation], deleted: [String], extra: [DecisionKey] = []) async throws {
+  /// Records a change that succeeded, then spends quota for the assets it changed (`charging`, all of `ops` by
+  /// default) that this run hasn't charged yet.
+  private func settle(_ run: inout Run, _ ops: [CommitOperation], deleted: [String], extra: [DecisionKey] = [],
+                      charging: [CommitOperation]? = nil) async throws {
     let keys = extra + ops.flatMap { run.plan.settles[$0] ?? [] }
     do {
       try await repositories.recordApplied(keys, deletedAssetIds: deleted)
-      let chargeable = albumAddsCount ? ops : ops.filter { if case .album = $0 { false } else { true } }
-      let fresh = Set(chargeable.map(\.assetId)).subtracting(run.charged)
+      let fresh = Set((charging ?? ops).map(\.assetId)).subtracting(run.charged)
       run.charged.formUnion(fresh)
       if !run.isPro, !fresh.isEmpty { run.report.quotaSpent += try await quota.consumeUpTo(fresh.count) }
     } catch {
@@ -268,15 +280,36 @@ struct PhotoKitCommitLibrary: CommitLibrary {
     }
   }
 
-  func addToAlbum(named name: String, _ ids: [String]) async throws {
+  func addToAlbum(named name: String, _ ids: [String]) async throws -> AlbumAdd {
+    let result = AlbumAddBox()
     try await perform {
-      let assets = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: Self.fetchOptions())
-      if let album = Self.userAlbum(named: name), let request = PHAssetCollectionChangeRequest(for: album) {
-        request.addAssets(assets)
-      } else {
-        PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: name).addAssets(assets)
+      let library = Self.ids(PHAsset.fetchAssets(withLocalIdentifiers: ids, options: Self.fetchOptions()))
+      let album = Self.userAlbum(named: name)
+      let request = album.flatMap { PHAssetCollectionChangeRequest(for: $0) }
+      var members = Set<String>()
+      if let album, request != nil {
+        let options = Self.fetchOptions()
+        options.includeAllBurstAssets = true
+        members = Self.ids(PHAsset.fetchAssets(in: album, options: options))
       }
+      let add = AlbumAdd(wanted: ids, library: library, members: members)
+      result.value.withLock { $0 = add }
+      guard !add.added.isEmpty else { return }  // never an empty album
+      let assets = PHAsset.fetchAssets(withLocalIdentifiers: add.added, options: Self.fetchOptions())
+      (request ?? .creationRequestForAssetCollection(withTitle: name)).addAssets(assets)
     }
+    return result.value.withLock { $0 }
+  }
+
+  /// Carries the album's answer out of the change block.
+  private final class AlbumAddBox: Sendable {
+    let value = Mutex(AlbumAdd())
+  }
+
+  private static func ids(_ assets: PHFetchResult<PHAsset>) -> Set<String> {
+    var out = Set<String>()
+    assets.enumerateObjects { asset, _, _ in out.insert(asset.localIdentifier) }
+    return out
   }
 
   /// The first regular user album with exactly this title that accepts new content.

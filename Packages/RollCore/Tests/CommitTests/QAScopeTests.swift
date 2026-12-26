@@ -221,6 +221,8 @@ private struct DroppingLibrary: CommitLibrary {
     try await base.delete(ids)
     album.set(.missing)
   }
-  func addToAlbum(named name: String, _ ids: [String]) async throws { try await base.addToAlbum(named: name, ids) }
+  func addToAlbum(named name: String, _ ids: [String]) async throws -> AlbumAdd {
+    try await base.addToAlbum(named: name, ids)
+  }
 }
 #endif
