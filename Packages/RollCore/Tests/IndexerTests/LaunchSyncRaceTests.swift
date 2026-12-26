@@ -90,6 +90,47 @@ struct LaunchSyncRaceTests {
     }
   }
 
+  /// A failed load from before the edit doesn't use up one of the new picture's attempts.
+  @Test func aFailedLoadFromBeforeTheEditIsForgotten() async throws {
+    try await Harness.with(count: 10) { h in
+      h.library.set(.failedOnce, for: [Self.id])
+      let indexer = try h.indexer()
+      try await indexer.sync()
+      h.signals.onExtractAsync.withLock {
+        $0 = { call in
+          guard call == 5 else { return }  // photo 3's failure is buffered
+          Self.edit(h)
+          _ = try? await indexer.sync()
+        }
+      }
+      try await indexer.run()
+      #expect(try await h.repo.asset(id: Self.id)?.attempts == 0)
+    }
+  }
+
+  /// A sync that fails says so to its caller, not to the indexing run whose write comes next.
+  @Test func aFailedSyncDoesNotFailTheRunBesideIt() async throws {
+    try await Harness.with(count: 10) { h in
+      let failing = Mutex(false)
+      var repo = h.recordingRepo
+      repo.afterUpsert = { if failing.withLock({ $0 }) { throw CocoaError(.fileWriteOutOfSpace) } }
+      let indexer = try h.indexer(repo: repo)
+      try await indexer.sync()
+      let entered = Mutex(false)
+      h.signals.onExtractAsync.withLock {
+        $0 = { call in
+          guard call == 5 else { return }
+          failing.withLock { $0 = true }
+          await #expect(throws: CocoaError.self) { try await indexer.sync() }
+          entered.withLock { $0 = true }
+        }
+      }
+      #expect(try await indexer.run().processed == 10)
+      #expect(entered.withLock { $0 })
+      #expect(try await h.count("signalsDone = 1 AND embedded = 1") == 10)
+    }
+  }
+
   /// The sync fails after a batch landed: that batch's edited photos still lose their old vectors.
   @Test func aSyncThatFailsPartwayStillPurgesWhatItReset() async throws {
     try await Harness.with(count: Indexer.upsertBatch + 10, videoEvery: nil) { h in

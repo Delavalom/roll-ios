@@ -12,7 +12,7 @@ struct UITestResetTests {
     let url = try AppDatabase.defaultURL(in: base)
     let database = try AppDatabase.open(at: url)
     let r = Repositories(database)
-    try await r.replaceAssetsForTesting([Fixtures.asset("a"), Fixtures.asset("b")])
+    try await r.replaceAssetsForTesting([Fixtures.asset("a", signalsDone: true), Fixtures.asset("b")])
     try await r.save(Fixtures.swipefile())
     _ = try await r.consumeCounter(key: "free", n: 3, limit: 10)
     try await r.recordSquishRefusal(assetId: "b", reason: "dolby")

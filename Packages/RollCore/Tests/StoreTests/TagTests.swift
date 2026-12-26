@@ -39,7 +39,7 @@ struct TagTests {
   }
 
   @Test func tagLabelsKeepsWhatClearsTheConfidenceForLivePhotos() async throws {
-    let repo = try await repo([Fixtures.asset("a"), Fixtures.asset("b"), Fixtures.asset("c")])
+    let repo = try await repo(Fixtures.analysed("a", "b", "c"))
     try await repo.commitTags([tags("a", [("dog", 0.9), ("grass", 0.2)]), tags("b", [("sky", 0.12)]),
                                tags("c", [("cake", 0.4)])])
     try await repo.markDeleted(["c"])
@@ -69,8 +69,7 @@ struct TagTests {
   }
 
   @Test func deletedAndEditedPhotosDropTheirTags() async throws {
-    let repo = try await repo([Fixtures.asset("a"), Fixtures.asset("b", signalsDone: true), Fixtures.asset("c"),
-                               Fixtures.asset("d")])
+    let repo = try await repo(Fixtures.analysed("a", "b", "c", "d"))
     try await repo.commitTags(["a", "b", "c", "d"].map { tags($0, [("dog", 0.9)]) })
     try await repo.markDeleted(["a"])
     try await repo.resetForContentChange(ids: ["b"])
@@ -82,7 +81,7 @@ struct TagTests {
   }
 
   @Test func tagWritesMoveTheTagGenerationNotTheRows() async throws {
-    let repo = try await repo([Fixtures.asset("a")])
+    let repo = try await repo(Fixtures.analysed("a"))
     let changes = try await repo.observeRankingChanges()
     let (rows, tagRows) = (changes.generation, changes.tagGeneration)
     try await repo.commitTags([tags("a", [("dog", 0.9)])])

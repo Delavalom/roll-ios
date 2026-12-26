@@ -73,6 +73,22 @@ struct LibraryUpsertTests {
     #expect(try await repo.embeddedIds() == ["favourite"])
   }
 
+  /// The text and tag passes hold up to 50 results before they write. An edit in between makes those stale.
+  @Test func wordsAndLabelsReadBeforeAnEditAreRefused() async throws {
+    let repo = Repositories(try AppDatabase.inMemory())
+    var photo = Fixtures.asset("a", signalsDone: true)
+    photo.edited = 1
+    try await repo.replaceAssetsForTesting([photo])
+    photo.edited = 2
+    #expect(try await repo.upsertAssets([photo]) == ["a"])
+    try await repo.commitText([TextFields(id: "a", text: "old words", revision: "r", side: 960)])
+    try await repo.commitTags([TagFields(id: "a", labels: [TagLabel(label: "dog", confidence: 0.9)], revision: "r", side: 360)])
+    #expect(try await repo.text(assetId: "a") == nil)
+    #expect(try await repo.tagLabels(minConfidence: 0.1).isEmpty)
+    try await repo.commitSignals([SignalFields(id: "a", signalsDone: true)])
+    #expect(try await repo.tagCandidateIds(revision: "r", retryUnread: false, limit: 10) == ["a"], "read again")
+  }
+
   /// v13 only adds the column: nothing is rewritten, so nothing is analysed or embedded again.
   @Test func v13KeepsEarlierRowsAnalysed() async throws {
     let queue = try DatabaseQueue()

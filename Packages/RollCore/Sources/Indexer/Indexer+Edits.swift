@@ -47,13 +47,9 @@ extension Indexer {
       }
       try upsert.get()
     }
-    lastWrite = task
-    do {
-      try await task.value
-    } catch {
-      if lastWrite == task { lastWrite = nil }
-      throw error
-    }
+    // Later writes wait for this one but don't fail with it: their data has nothing to do with a failed sync.
+    lastWrite = Task { _ = await task.result }
+    try await task.value
   }
 
   /// Rows per `upsertAssets` call: one transaction each, so what a failed sync did store is known.

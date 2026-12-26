@@ -136,6 +136,7 @@ extension Indexer {
 
   func dropBuffered(ids: Set<String>) {
     signalBuffer.removeAll { ids.contains($0.id) }
+    failureBuffer.removeAll { ids.contains($0) }
     vectorBuffer?.items.removeAll { ids.contains($0.id) }
   }
 }
