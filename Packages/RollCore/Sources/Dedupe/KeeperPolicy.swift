@@ -10,6 +10,23 @@ public enum KeeperPolicy {
     return group.min(by: ranksBefore)!.id
   }
 
+  /// Why a keeper won, for "Kept: largest".
+  public enum Reason: Sendable, Equatable { case favorite, bestLooking, largest, newest }
+
+  /// The rule that first told `keeper` apart from the others: what's true of it and not of the ones it beat there. nil
+  /// when nothing did (identical rows), or when the ones it beat were never scored.
+  public static func reason(keeper: AssetRecord, in group: [AssetRecord]) -> Reason? {
+    let others = group.filter { $0.id != keeper.id }
+    if keeper.isFavorite, others.contains(where: { !$0.isFavorite }) { return .favorite }
+    let looks = others.filter { score($0) != score(keeper) }
+    if !looks.isEmpty { return looks.allSatisfy { score($0) > -.infinity && score($0) < score(keeper) } ? .bestLooking : nil }
+    if others.contains(where: { pixels($0) != pixels(keeper) }) {
+      return others.allSatisfy { pixels($0) <= pixels(keeper) } ? .largest : nil
+    }
+    guard let created = keeper.created, others.contains(where: { $0.created != created }) else { return nil }
+    return others.allSatisfy { ($0.created ?? -.infinity) <= created } ? .newest : nil
+  }
+
   private static func ranksBefore(_ a: AssetRecord, _ b: AssetRecord) -> Bool {
     if a.isFavorite != b.isFavorite { return a.isFavorite }
     let sa = score(a), sb = score(b)

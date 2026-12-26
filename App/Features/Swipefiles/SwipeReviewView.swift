@@ -47,6 +47,7 @@ private struct SwipeStack: View {
   /// The first time a pile opens without its own swipe line (an Ask answer's subtitle replaces it): what the swipes do
   /// (`SwipeHint`). Piles opened from Home or Swipefiles already say it under the title.
   @State private var showsHint = false
+  @State private var pickingFromGrid = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -66,6 +67,18 @@ private struct SwipeStack: View {
           .frame(maxHeight: .infinity)
       case .ready:
         stack
+        if model.comparesShots {
+          // Its line is always there, so the card doesn't move when the note changes.
+          Text(model.sharperNote ?? " ")
+            .font(Roll.Typeface.subhead)
+            .foregroundStyle(.rollInk2)
+            .frame(maxWidth: .infinity)
+            .padding(.top, Roll.Space.s)
+            .contentTransition(.opacity)
+            .animation(Roll.Motion.quick, value: model.sharperNote)
+            .accessibilityHidden(model.sharperNote == nil)
+            .accessibilityIdentifier("swipe.sharper")
+        }
       }
       queuedLine
     }
@@ -79,6 +92,13 @@ private struct SwipeStack: View {
       ToolbarItem(placement: .principal) { Text("") }
       ToolbarItem(placement: .topBarLeading) {
         Button("Back", systemImage: "chevron.left") { dismiss() }.buttonStyle(.rollCircle)
+      }
+      if model.offersGrid {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("Pick from a grid", systemImage: "square.grid.3x3") { pickingFromGrid = true }
+            .buttonStyle(.rollCircle)
+            .accessibilityIdentifier("swipe.grid")
+        }
       }
       ToolbarItem(placement: .topBarTrailing) {
         Button("Undo", systemImage: "arrow.uturn.backward") { Task { await model.undo() } }
@@ -103,6 +123,9 @@ private struct SwipeStack: View {
     .onChange(of: model.state) { _, state in
       guard state == .ready, !dealt else { return }
       if reduceMotion { dealt = true } else { withAnimation(Roll.Motion.spring) { dealt = true } }
+    }
+    .navigationDestination(isPresented: $pickingFromGrid) {
+      PickGridView(source: .pile(model.swipefile), deleted: { _ in Task { await model.committed() } })
     }
     .sheet(isPresented: $committing, onDismiss: { Task { await model.committed() } }) {
       CommitSheet(app: app, swipefileIds: [model.swipefile.id], onClose: onApplied)

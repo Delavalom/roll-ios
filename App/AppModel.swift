@@ -196,7 +196,12 @@ final class AppModel {
     if environment.isLive { entitlements.configure(apiKey: Entitlements.apiKeyFromInfoPlist()) }
     observeProgress()
     setup.observe()
-    Task { try? await ensurePresetSwipefiles() }
+    Task {
+      try? await ensurePresetSwipefiles()
+      // Picks belong to a sheet that's open: a queue left by a killed app isn't anyone's decision any more.
+      try? await PicksQueue.clear(repositories: repositories)
+      try? await DuplicateReview.clearQueues(repositories: repositories)
+    }
     if inBackground, access.canRead {
       loadModel()  // iOS relaunched Roll for the model's download: no scan runs here, so it carries on
     } else {

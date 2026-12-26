@@ -12,6 +12,84 @@ struct AppliedLine: Identifiable {
   var id: String { text }
 }
 
+/// The last check before a delete: how many, a look at them, and what's certain (what stays, for how long it can be
+/// put back, whether favorites are in there, how often iOS asks).
+struct DeleteCheck: View {
+  let ids: [String]
+  let summary: DeleteSummary
+  let stays: String?
+  let keptLastCopies: Int
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Roll.Space.s) {
+      Text("Delete \(summary.things)?")
+        .rollTitle()
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityAddTraits(.isHeader)
+      PhotoStrip(ids: ids)
+      if let stays { TrustLine(text: stays) }
+    }
+    .padding(.top, Roll.Space.xs)
+    RollGroup {
+      LineRow(symbol: "arrow.uturn.backward", text: "They wait in Recently Deleted for 30 days. You can put them back.")
+      LineRow(symbol: "heart", text: summary.favoritesText)
+      if keptLastCopies > 0 { KeptLastCopiesRow(count: keptLastCopies) }
+      LineRow(symbol: "hand.raised", text: summary.promptsText)
+    }
+  }
+}
+
+struct KeptLastCopiesRow: View {
+  let count: Int
+
+  var body: some View {
+    LineRow(symbol: "star.circle",
+            text: "\(count.formatted()) \(count == 1 ? "shot is" : "shots are") kept so a set of duplicates isn't deleted entirely.")
+  }
+}
+
+/// After "Try with 10 first": the ones that went, and where to check on them.
+struct TriedRows: View {
+  let ids: [String]
+  let remaining: Int
+
+  var body: some View {
+    Outcome(ring: true, title: "\(ids.count.formatted()) deleted. Have a look.",
+            message: "Open Photos and check Recently Deleted. The other \(remaining.formatted()) haven't been touched.")
+    PhotoStrip(ids: ids, limit: ids.count)
+  }
+}
+
+/// The first photos of a delete, small, with "+1,704" on the last.
+struct PhotoStrip: View {
+  let ids: [String]
+  var limit = 12
+
+  private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 6)
+
+  var body: some View {
+    let shown = Array(ids.prefix(limit)), more = ids.count - shown.count
+    LazyVGrid(columns: columns, spacing: 4) {
+      ForEach(Array(shown.enumerated()), id: \.element) { index, id in
+        Color.clear
+          .aspectRatio(1, contentMode: .fit)
+          .overlay { Thumbnail(id: id, side: 200) }
+          .overlay {
+            if more > 0, index == shown.count - 1 {
+              ZStack {
+                Color.black.opacity(0.55)
+                Text("+\((more + 1).formatted())").font(Roll.Typeface.label.monospacedDigit()).foregroundStyle(.white)
+                  .minimumScaleFactor(0.6)
+              }
+            }
+          }
+          .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+      }
+    }
+    .accessibilityHidden(true)
+  }
+}
+
 /// An optional eyebrow, the content, and an optional footnote under it.
 struct Block<Content: View>: View {
   var label: String?

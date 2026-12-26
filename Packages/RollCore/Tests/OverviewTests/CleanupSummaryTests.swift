@@ -185,8 +185,8 @@ struct CleanupScannerTests {
     try await repositories.record(DecisionRecord(swipefileId: swipefile.id, assetId: "far", verdict: .action, decidedAt: 1))
     try await repositories.record(DecisionRecord(swipefileId: swipefile.id, assetId: "p1", verdict: .keep, decidedAt: 2))
     // The hidden queues (Duplicates, Similar shots, Squish) aren't the user's piles: Home doesn't count them.
-    try await DuplicateReview.queue(DuplicateGroup(id: "p1", members: ["p1", "p2"], keeper: "p1", kind: .similarShots,
-                                                   reclaimableBytes: 0), keeper: "p1", repositories: repositories)
+    try await DuplicateReview.ensureSwipefile(kind: .similarShots, repositories: repositories)
+    try await repositories.replaceQueue(swipefileId: SystemSwipefile.similarShotsId, with: ["p2"], at: 3)
 
     let summary = try await CleanupScanner(repositories: repositories).scan()
     #expect(summary.groups.map(\.members) == [["p1", "p2"]])

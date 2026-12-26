@@ -206,4 +206,16 @@ struct CommitPlannerTests {
     #expect(p.deletes == ["a", "b"])
     #expect(p.blockedByQuota == 0)
   }
+
+  @Test func aTrialIsTheFirstDeletesAndNothingElse() {
+    let plan = CommitPlanner.plan(
+      queued: [CF.decision("d", "a", at: 1), CF.decision("d", "b", at: 2), CF.decision("al", "c", at: 3), CF.decision("d", "x", at: 4)],
+      records: CF.byId([CF.asset("a"), CF.asset("b"), CF.asset("c")]),
+      swipefiles: CF.byId([CF.swipefile("d"), CF.swipefile("al", .album)]), isPro: true, quotaRemaining: .max)
+    let trial = plan.trial(1)
+    #expect(trial.deletes == ["a"])
+    #expect(trial.settles == [.delete("a"): [CF.key("d", "a")]])
+    #expect(trial.albumMoves.isEmpty && trial.stale.isEmpty && trial.itemCount == 1)
+    #expect(plan.trial(10).deletes == ["a", "b"])
+  }
 }

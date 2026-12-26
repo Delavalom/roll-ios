@@ -2,8 +2,8 @@ import Ranking
 import SwiftUI
 
 /// One answer: what Roll did (counted and measured), what it found (event sections or a grid, weaker matches folded),
-/// a reply built from the dates, and, on the actionable answer (the last one that came back), what to do next: Make
-/// album, swipe through it as a pile, save the pile, refine, or pick photos for "more like these". A refused query
+/// a reply built from the dates, and, on the actionable answer (the last one that came back), what to do next: Pick
+/// to delete, Make album, swipe through it as a pile, save the pile, refine, or pick photos for "more like these". A refused query
 /// says so and shows only the closest few.
 struct AnswerView: View {
   let answer: AskModel.Answer
@@ -11,6 +11,7 @@ struct AnswerView: View {
   let model: AskModel
   let swipe: (AskModel.Answer) -> Void
   let open: (String) -> Void
+  var pick: (AskModel.Answer) -> Void = { _ in }
   var makeAlbum: (Int) -> Void = { _ in }
   var makeVideo: (VideoRequest) -> Void = { _ in }
 
@@ -88,22 +89,25 @@ struct AnswerView: View {
       if model.picking == answer.id {
         SeedPickBar(model: model).transition(.opacity)
       } else {
-        // Side by side when they fit whole, stacked otherwise (a long count, "In Swipefiles", large text).
-        ViewThatFits(in: .horizontal) {
-          HStack(spacing: Roll.Space.xs) { actions }
-          VStack(alignment: .leading, spacing: Roll.Space.xs) { actions }
-        }
-        .transition(.opacity.combined(with: .offset(y: 8)))
+        RollWrap { actions }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .transition(.opacity.combined(with: .offset(y: 8)))
         RefineChips(answer: answer, model: model)
       }
     }
   }
 
   @ViewBuilder private var actions: some View {
+    let canPick = answer.result?.matches.isEmpty == false
+    if canPick {
+      Button("Pick to delete") { pick(answer) }
+        .buttonStyle(.rollPrimary)
+        .accessibilityIdentifier("ask.pick")
+    }
     Button("Make album") {
       if let id = model.albumDraft(for: answer) { makeAlbum(id) }
     }
-    .buttonStyle(.rollPrimary)
+    .buttonStyle(canPick ? .rollSecondary : .rollPrimary)
     .accessibilityIdentifier("ask.makeAlbum")
     Button { swipe(answer) } label: {
       HStack(spacing: 6) {

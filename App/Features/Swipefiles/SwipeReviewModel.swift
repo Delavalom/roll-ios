@@ -95,7 +95,24 @@ final class SwipeReviewModel {
     return (recent.filter { $0 != .keep }.count, recent.count)
   }
 
+  /// Blurry only: whether a sharper photo from the same minute exists, for the top card (`SharperShots`).
+  private(set) var sharper: SharperShots?
+  var comparesShots: Bool { Preset(swipefile: swipefile) == .blurry && !cards.isEmpty }
+  var sharperNote: String? { cards.first.flatMap { sharper?.note(for: $0.id) } }
+
+  /// A pile that deletes can also be picked from a grid. Not a search answer (it has its own), not Blurry (told apart
+  /// one at a time), and not Private, whose photos stay behind the card stack.
+  var offersGrid: Bool {
+    let preset = Preset(swipefile: swipefile)
+    return swipefile.action == .delete && fixedDeck == nil && preset != .blurry && preset != .privateStuff
+      && state == .ready && !cards.isEmpty
+  }
+
   func load() async {
+    if Preset(swipefile: swipefile) == .blurry, sharper == nil,
+       let records = try? await app.repositories.liveAssetsSlim() {
+      sharper = await Task.detached { SharperShots(records: records) }.value
+    }
     guard let deck else {
       state = .needsModel
       await refreshQueued()

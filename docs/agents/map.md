@@ -31,7 +31,8 @@ App/                      RollApp (registers IndexScheduler, builds AppModel), R
   Features/Swipefiles/    list, NewSwipefileView, SwipeReviewView/Model (card stack; CardImages prefetches the top 4,
                           a card with nothing on screen can only be skipped; SwipeHint explains the swipes once on an Ask
                           answer's stack, flag in defaults), CommitSheet/CommitModel
-  Features/Duplicates/    groups → DuplicateGroupView; queues under __duplicates__ or __similar__ (per kind)
+  Features/Duplicates/    Duplicates and Similar shots (SetsModel over SetPicks); see docs/design/picks.md
+  Features/Picks/         pick-to-delete grids and the Clean up checklist; every flow ends in CommitSheet
   Features/Squish/        SquishView/Model: SquishCatalog, toggles, "Not squishable yet"; queues under __squish__
   Features/OnThisDay/     OnThisDayModel (today's photos from earlier years, streak in defaults, the widget's snapshot, written
                           only while a widget is installed), Home's card, the deck screen (SwipeReviewView + OnThisDayDeck)
@@ -82,7 +83,7 @@ Packages/RollCore/        Local SwiftPM package; one target per module
                           deletions at full size + big videos at SquishPlanner.offer savings; journaled copies and
                           open squishes excluded; groups() reads feature prints, scan(groups:) the slim rows),
                           OnThisDay + OnThisDayDeck (dates only, no model; queues __onthisday__; keeps return after 180 days),
-                          DuplicateReview (queues __duplicates__ / __similar__), SystemSwipefile (hidden "__" swipefiles),
+                          DuplicateReview (kept shots under __duplicates__ / __similar__), SetPicks, SystemSwipefile (hidden "__" swipefiles),
                           RatingAsk (when the done screen may ask for a rating; App/Shared/RatingAsker keeps the last ask),
                           PaywallPitch (the paywall's "Free about X on this iPhone" from the on-device headline, 100 MB floor)
   SquishBridge/           ReplaceFlowRunner (ReplaceFlow as Commit's SquishRunner; PreparedRegistry; reconcile),
@@ -103,7 +104,7 @@ UITests/                  SmokeTests: launch, and the seeded flow (onboarding �
                           apply → system delete alert → count drops by 5); PaywallTests: the one-time price, terms and
                           links (local price, no key; the Test Store offering only with `TEST_RUNNER_ROLL_TEST_STORE=1`); OnboardingPitchTests: the paywall repeats the taste scan's number; FindFlowTests: search → Make album (deletes nothing), plus a tour with -UITestNoRefusal (the stub embedder never clears the nothing-found test). DEBUG launch args -UITestStubEmbedder,
                           -UITestSkipPaywall, -UITestLocalPlan, -UITestResetState (keeps the squish journal while a squish is open),
-                          -UITestOpen paywall|squish, -UITestTab. DeviceQATests: device QA (docs/qa/); -QAAlbum runs
+                          -UITestOpen paywall|squish, -UITestTab, -UITestUnlockPro. DeviceQATests: device QA (docs/qa/); -QAAlbum runs
                           use their own database under Application Support/qa
 Roll.storekit             Local StoreKit config (roll_pro_lifetime, $14.99 once). The Run action of the Roll scheme only (project.yml), so it applies
                           when Xcode runs the app (Cmd-R); simctl launches, `xcodebuild test`, Release and archives

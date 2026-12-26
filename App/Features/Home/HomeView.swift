@@ -1,3 +1,4 @@
+import Commit
 import Overview
 #if DEBUG
 import Photos
@@ -10,6 +11,11 @@ import UIKit
 enum HomeRoute: Hashable {
   case duplicates(DuplicateGroup.Kind)
   case swipefile(Preset)
+  /// The checklist of everything that can go.
+  case cleanUp
+  /// A grid to pick deletes from: every screenshot, or an answer's matches (by answer id).
+  case pickScreenshots
+  case pickAnswer(Int)
   case squish
   /// Today's photos from earlier years.
   case onThisDay
@@ -188,6 +194,17 @@ private struct AskHome: View {
     .padding(.top, Roll.Space.l)
     .padding(.bottom, Roll.Space.s)
 
+    if sortedCards.contains(where: { $0.total.count > 0 && $0.kind != .bigVideos }) {
+      Button { path.append(.cleanUp) } label: {
+        HStack(spacing: 6) {
+          Text("Clean up all at once").minimumScaleFactor(0.7)
+          Image(systemName: "arrow.right").font(.footnote.weight(.bold)).opacity(0.6)
+        }
+      }
+      .buttonStyle(.roll(.primary, fullWidth: true))
+      .padding(.bottom, Roll.Space.s)
+      .accessibilityIdentifier("home.cleanUp")
+    }
     VStack(spacing: Roll.Space.s) {
       ForEach(sortedCards) { card in
         NavigationLink(value: route(for: card.kind)) {
@@ -286,7 +303,8 @@ private struct AskHome: View {
           UserBubble(text: text)
         case .answer(let answer):
           AnswerView(answer: answer, isActionable: answer.id == model.actionableAnswer?.id, model: model,
-                     swipe: swipe, open: { fullScreen = $0 }, makeAlbum: { path.append(.album($0)) },
+                     swipe: swipe, open: { fullScreen = $0 }, pick: { path.append(.pickAnswer($0.id)) },
+                     makeAlbum: { path.append(.album($0)) },
                      makeVideo: { video = $0 })
         case .saved(_, let name):
           RollTurn {
@@ -383,9 +401,18 @@ private struct AskHome: View {
     switch category {
     case .duplicates: .duplicates(.duplicates)
     case .similarShots: .duplicates(.similarShots)
-    case .screenshots: .swipefile(.screenshots)
+    case .screenshots: .pickScreenshots
     case .blurry: .swipefile(.blurry)
     case .bigVideos: .squish
+    }
+  }
+
+  /// Something from an answer was deleted: back to the conversation, where the cleared turn is waiting.
+  private func cleared(_ report: CommitReport) {
+    Task {
+      await model.applied(report)
+      try? await Task.sleep(for: .milliseconds(350))
+      path.removeAll()
     }
   }
 
@@ -393,6 +420,15 @@ private struct AskHome: View {
     switch route {
     case .duplicates(let kind): DuplicatesView(kind: kind)
     case .swipefile(let preset): SwipeReviewView(swipefile: preset.swipefile(created: 0))
+    case .cleanUp: CleanUpView()
+    case .pickScreenshots: PickGridView(source: .screenshots)
+    case .pickAnswer(let id):
+      if let answer = model.answer(id: id), let result = answer.result {
+        PickGridView(source: .matches(answer.find.map { PhotoSection.events($0) }
+          ?? [PhotoSection(id: "all", title: nil, ids: result.matches.map(\.id))]), deleted: cleared)
+      } else {
+        RollEmptyState(title: "This answer is gone", message: "Go back and ask again.").rollPage()
+      }
     case .squish: SquishView()
     case .onThisDay: OnThisDayView(model: app.onThisDay)
     case .album(let id):
@@ -409,13 +445,7 @@ private struct AskHome: View {
           deck: app.engine.map { SearchDeck(matches: matches, engine: $0, repositories: app.repositories) },
           taken: Dictionary(matches.compactMap { m in m.created.map { (m.id, $0) } }, uniquingKeysWith: { a, _ in a }),
           onApplied: { report in
-            guard report?.deleted.isEmpty == false else { return }
-            Task {
-              await model.applied(report)
-              // Back to the conversation, where the cleared turn is waiting.
-              try? await Task.sleep(for: .milliseconds(350))
-              path.removeAll()
-            }
+            if let report, !report.deleted.isEmpty { cleared(report) }
           })
       } else {
         RollEmptyState(title: "This answer is gone", message: "Go back and ask again.").rollPage()
