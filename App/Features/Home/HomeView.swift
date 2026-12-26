@@ -273,10 +273,11 @@ private struct AskHome: View {
             Button("Open Swipefiles", action: openSwipefiles).buttonStyle(.rollSecondary)
           }
         case .done(_, let total):
+          let cleared = SizeWording.cleared(total)
           RollTurn(showsMark: false) {
             DoneRing()
-            AnswerTitle(title: SizeWording.cleared(total),
-                        subtitle: [SizeWording.rest(total), "\(total.count.formatted()) \(total.count == 1 ? "item is" : "items are") in Recently Deleted for 30 days. The space comes back once it's emptied."]
+            AnswerTitle(title: cleared.title,
+                        subtitle: [cleared.note, "\(total.count.formatted()) \(total.count == 1 ? "item is" : "items are") in Recently Deleted for 30 days. The space comes back once it's emptied."]
                           .compactMap { $0 }.joined(separator: " "))
             if let next = nextCard {
               NavigationLink(value: route(for: next.kind)) {

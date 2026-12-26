@@ -19,23 +19,32 @@ public enum SizeWording {
     total.onDeviceBytes > 0 ? onDevice(total) : elsewhere(total)
   }
 
-  /// Beside Home's section title: "about 753 MB to free on this iPhone". When it takes two lines, "on this iPhone" is
-  /// the second one.
+  /// Beside Home's section title: "about 753 MB to free", then "on this iPhone" on its own line, so no phone leaves
+  /// "iPhone" alone on the second one.
   public static func toFree(_ onDeviceBytes: Int64) -> String {
-    "about \(glued(short(onDeviceBytes))) to free \(glued("on this")) iPhone"
+    "about \(glued(short(onDeviceBytes))) to free\non this iPhone"
   }
 
-  /// Ask's title after deleting: "About 141 MB cleared on this iPhone". `rest` has what the title leaves out.
-  public static func cleared(_ total: CategoryTotal) -> String {
-    if total.onDeviceBytes > 0 { return "About \(short(total.onDeviceBytes)) cleared on this iPhone" }
-    guard let place = elsewhere(total) else { return "\(total.count.formatted()) \(total.count == 1 ? "item" : "items") cleared" }
-    return "About \(short(total.notOnDeviceBytes)) cleared\(total.uncheckedBytes > 0 ? "," : "") \(place)"
-  }
-
-  /// "Plus about 21.4 GB in iCloud.", for a total that is only partly on this iPhone.
-  public static func rest(_ total: CategoryTotal) -> String? {
-    guard total.onDeviceBytes > 0, let place = elsewhere(total) else { return nil }
-    return "Plus \(about(total.notOnDeviceBytes)) \(place)."
+  /// Ask's lines after deleting. `note` goes right under `title`: where the title can't say which bytes it counts, the
+  /// note does.
+  public static func cleared(_ total: CategoryTotal) -> (title: String, note: String?) {
+    let other = about(total.notOnDeviceBytes)
+    if total.onDeviceBytes > 0 {
+      let title = "About \(short(total.onDeviceBytes)) cleared on this iPhone"
+      switch (total.inCloudBytes > 0, total.uncheckedBytes > 0) {
+      case (true, true): return (title, "Plus \(other) in iCloud or not checked yet.")
+      case (true, false): return (title, "Plus \(other) in iCloud.")
+      case (false, true): return (title, "Plus \(other) more. Roll hadn't checked if that was on this iPhone.")
+      case (false, false): return (title, nil)
+      }
+    }
+    let title = "About \(short(total.notOnDeviceBytes)) cleared"
+    switch (total.inCloudBytes > 0, total.uncheckedBytes > 0) {
+    case (true, true): return (title, "Some of it was in iCloud. Roll hadn't checked the rest.")
+    case (true, false): return (title + " in iCloud", nil)
+    case (false, true): return (title, "Roll hadn't checked if it was on this iPhone.")
+    case (false, false): return ("\(total.count.formatted()) \(total.count == 1 ? "item" : "items") cleared", nil)
+    }
   }
 
   private static func onDevice(_ total: CategoryTotal) -> String {

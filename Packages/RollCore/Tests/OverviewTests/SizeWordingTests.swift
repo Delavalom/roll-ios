@@ -61,8 +61,7 @@ struct SizeWordingTests {
   }
 
   @Test func theSectionTitlesFigureSaysWhere() {
-    #expect(SizeWording.toFree(753 * Self.mb).replacingOccurrences(of: "\u{00A0}", with: " ")
-      == "about 753 MB to free on this iPhone")
+    #expect(SizeWording.toFree(753 * Self.mb) == "about 753\u{00A0}MB to free\non this iPhone")
   }
 
   // MARK: Every surface
@@ -84,19 +83,27 @@ struct SizeWordingTests {
   }
 
   @Test func clearedSaysWhere() {
-    #expect(SizeWording.cleared(Self.total(141, 0, 0)) == "About 141 MB cleared on this iPhone")
-    #expect(SizeWording.cleared(Self.total(141, 21_400, 0)) == "About 141 MB cleared on this iPhone")
-    #expect(SizeWording.rest(Self.total(141, 21_400, 0)) == "Plus about 21.4 GB in iCloud.")
-    #expect(SizeWording.cleared(Self.total(0, 21_400, 0)) == "About 21.4 GB cleared in iCloud")
-    #expect(SizeWording.cleared(Self.total(0, 0, 5_300)) == "About 5.3 GB cleared, not checked yet")
-    #expect(SizeWording.cleared(Self.total(0, 21_400, 5_300)) == "About 26.7 GB cleared, in iCloud or not checked yet")
-    #expect(SizeWording.rest(Self.total(0, 21_400, 5_300)) == nil, "the title already counts all of it")
-    #expect(SizeWording.cleared(CategoryTotal(count: 2, bytes: 0)) == "2 items cleared")
-    #expect(SizeWording.cleared(CategoryTotal(count: 1, bytes: 0)) == "1 item cleared")
+    func check(_ total: CategoryTotal, _ title: String, _ note: String?, line: SourceLocation = #_sourceLocation) {
+      let cleared = SizeWording.cleared(total)
+      #expect(cleared.title == title && cleared.note == note, sourceLocation: line)
+    }
+    check(Self.total(141, 0, 0), "About 141 MB cleared on this iPhone", nil)
+    check(Self.total(141, 21_400, 0), "About 141 MB cleared on this iPhone", "Plus about 21.4 GB in iCloud.")
+    check(Self.total(141, 0, 5_300), "About 141 MB cleared on this iPhone",
+          "Plus about 5.3 GB more. Roll hadn't checked if that was on this iPhone.")
+    check(Self.total(141, 21_400, 5_300), "About 141 MB cleared on this iPhone",
+          "Plus about 26.7 GB in iCloud or not checked yet.")
+    check(Self.total(0, 21_400, 0), "About 21.4 GB cleared in iCloud", nil)
+    check(Self.total(0, 0, 5_300), "About 5.3 GB cleared", "Roll hadn't checked if it was on this iPhone.")
+    check(Self.total(0, 21_400, 5_300), "About 26.7 GB cleared", "Some of it was in iCloud. Roll hadn't checked the rest.")
+    check(CategoryTotal(count: 2, bytes: 0), "2 items cleared", nil)
+    check(CategoryTotal(count: 1, bytes: 0), "1 item cleared", nil)
   }
 
+  /// What each surface shows, as one text: a card's size, and Ask's title with the note under it.
   static func everyText(_ total: CategoryTotal) -> [String] {
-    [SizeWording.card(total), SizeWording.cleared(total), SizeWording.rest(total)]
+    let cleared = SizeWording.cleared(total)
+    return [SizeWording.card(total), [cleared.title, cleared.note].compactMap { $0 }.joined(separator: " ")]
       .compactMap { $0 }
   }
 }
