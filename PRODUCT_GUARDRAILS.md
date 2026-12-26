@@ -29,9 +29,10 @@ a feed or a backup service.
 - **Give the first 50 applied items for free**, counted only after a change succeeds. A declined system prompt
   costs nothing. Album adds are free (`FreeQuota.countsAlbumAdds` false, founder 2026-11-16): adding to an album
   frees no space, and one trip album would otherwise use up the free tier. Deletes and squishes count. [ADR-0003, FreeQuota]
-- **Say sizes as "about X"**, for photos and videos only, and only what's on this iPhone (iCloud-only originals
-  are counted separately). The paywall repeats the taste scan's or Home's own number, never a new one.
-  [ADR-0002, TasteScanModel, Overview/PaywallPitch.swift]
+- **Say sizes as "about X"**, for photos and videos only, and say which bytes they count. What Roll offers to free is
+  only what's on this iPhone; originals in iCloud and ones not checked yet are named apart, and "in iCloud" is said
+  only of originals that were checked. The paywall repeats the taste scan's or Home's own number, never a new one.
+  [ADR-0002, docs/data-rules/home-card-sizes.md, Overview/SizeWording.swift, TasteScanModel, Overview/PaywallPitch.swift]
 - **Charge once.** Roll Pro is a one-time purchase: pay once, keep it, restore it with the same Apple Account. No
   subscription, nothing renews. [founder decision 2026-11-10; the one-time paywall change]
 
