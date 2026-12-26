@@ -1,8 +1,9 @@
 import Foundation
+import GRDB
 import Overview
-import Store
 import Testing
 import SquishBridge
+@testable import Store
 
 /// Each launch checks the candidates again. Answers that match what's stored aren't a change, so Home isn't told.
 struct UnchangedChecksTests {
@@ -24,6 +25,21 @@ struct UnchangedChecksTests {
 
     let offloaded = await launch(local: ["v"])
     #expect(offloaded?.locality.changed == 1 && offloaded?.changed == true, "one original moved to iCloud")
+  }
+
+  @Test func aCheckThatStopsPartwayCountsAsAChange() async throws {
+    let repo = Repositories(try AppDatabase.inMemory())
+    try await repo.upsertAssets([Fakes.video("v1"), Fakes.video("v2")])
+    try await repo.setOriginalLocal(["v1", "v2"], local: true)
+    try await repo.database.writer.write { db in
+      try db.execute(sql: """
+        CREATE TRIGGER fail BEFORE INSERT ON videoProbe WHEN (SELECT COUNT(*) FROM videoProbe) = 1
+        BEGIN SELECT RAISE(ABORT, 'full'); END
+        """)
+    }
+    let outcome = await Fakes.checks(repo, Fakes.Checker(local: ["v1", "v2"]), Fakes.Probe()).run(homeCandidates: [])
+    #expect(try await repo.passedVideoProbes().count == 1, "one result was stored before it stopped")
+    #expect(outcome?.incomplete == true && outcome?.changed == true)
   }
 
   @Test func candidatesComputedHereReuseHomesGroups() async throws {

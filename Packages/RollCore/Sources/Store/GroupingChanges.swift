@@ -54,7 +54,8 @@ extension Repositories {
   /// `DuplicateGrouper`, `KeeperPolicy`, `AssetRecord.groupable` or `CleanupSummary.kind` starts to read must be added.
   public static let groupingColumns = [
     // Who is grouped with whom (DuplicateGrouper, `groupable`), and the groups' order (`estBytes`).
-    "id", "deleted", "mediaType", "created", "burstId", "phash", "featurePrint", "previewSide", "estBytes",
+    "id", "deleted", "signalsDone", "mediaType", "created", "burstId", "phash", "featurePrint", "previewSide",
+    "estBytes",
     // Which shot is kept (KeeperPolicy; `created` and `id` too).
     "isFavorite", "aesthetic", "pixelW", "pixelH",
   ]

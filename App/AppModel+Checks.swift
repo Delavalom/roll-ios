@@ -69,7 +69,8 @@ extension AppModel {
   /// Probes local big videos' formats so Squish and Home's savings leave Dolby Vision (and ProRes/Log) out.
   func screenSquishFormats() async {
     guard environment.isLive, access == .full || access == .limited else { return }
-    // Passes change Home's squish savings too, not only refusals.
-    if let screening = try? await squishScreen.screen(), screening.recorded > 0 { bumpLibrary() }
+    // Passes change Home's squish savings too, not only refusals. One that threw may have stored some results.
+    let screening = try? await squishScreen.screen()
+    if screening?.recorded != 0 { bumpLibrary() }
   }
 }

@@ -104,8 +104,8 @@ public struct CleanupSummary: Sendable, Equatable {
 
   public func groups(_ kind: DuplicateGroup.Kind) -> [DuplicateGroup] { groups.filter { $0.kind == kind } }
 
-  /// Pure: builds the summary from live records and `DuplicateGrouper` groups (ids not in `records` are dropped,
-  /// and a group left with fewer than 2 members is dropped). `squishExcluding` are ids Squish won't offer (copies Roll
+  /// Pure: builds the summary from live records and `DuplicateGrouper` groups (ids not in `records`, or edited since and
+  /// not analysed again, are dropped, and so is a group left with fewer than 2 members). `squishExcluding` are ids Squish won't offer (copies Roll
   /// made, remembered refusals); they add no squish savings. `probedVideos` are the videos whose format passed Squish's
   /// probe (`Repositories.passedVideoProbes`): any other video adds no squish savings, on this iPhone or in iCloud (it
   /// may be Dolby Vision); it still counts in full when it's a deletion candidate. nil treats every video as probed
@@ -132,7 +132,7 @@ public struct CleanupSummary: Sendable, Equatable {
 
     var others: [DuplicateGroup.Kind: [AssetRecord]] = [:]
     for raw in rawGroups {
-      let members = raw.compactMap { byId[$0] }
+      let members = raw.compactMap { byId[$0] }.filter(\.groupable)
       guard members.count >= 2 else { continue }
       let keeperId = KeeperPolicy.keeper(members)
       let keeper = members.first { $0.id == keeperId }!
@@ -217,7 +217,7 @@ public struct CleanupScanner: Sendable {
 
   /// Duplicate groups over the live library (ids, in `DuplicateGrouper` order).
   public func groups() async throws -> [[String]] {
-    // Only rows analysed from images big enough to compare (`AssetRecord.groupable`).
+    // Only rows analysed as they are now, from images big enough to compare (`AssetRecord.groupable`).
     let records = try await repositories.liveAssets().filter(\.groupable)
     // A squished copy looks like a duplicate of its original: copies Roll made are never grouped.
     let copies = try await repositories.journaledCopyIDs()

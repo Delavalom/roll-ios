@@ -16,6 +16,8 @@ public actor CandidateChecks {
     public var candidates = 0
     public var locality = LocalityScanner.Result(checked: 0, local: 0, iCloud: 0, unanswered: 0)
     public var formats = SquishFormatScreen.Screening()
+    /// A check threw before its end.
+    public var incomplete = false
     public var rounds = 0
     public var elapsed: Duration = .zero
 
@@ -23,7 +25,8 @@ public actor CandidateChecks {
 
     /// Whether the Store now says something else (Home's numbers and Squish's list should refresh). A check that
     /// answers what's already stored isn't a change; a format is only probed while none is stored, so each counts.
-    public var changed: Bool { locality.changed + formats.recorded > 0 }
+    /// One that stopped partway may have stored some answers, so it counts too.
+    public var changed: Bool { incomplete || locality.changed + formats.recorded > 0 }
 
     mutating func add(_ other: Outcome) {
       candidates = max(candidates, other.candidates)
@@ -36,6 +39,7 @@ public actor CandidateChecks {
       formats.refused += other.formats.refused
       formats.recorded += other.formats.recorded
       formats.timedOut += other.formats.timedOut
+      incomplete = incomplete || other.incomplete
       rounds += other.rounds
       elapsed += other.elapsed
     }
@@ -92,10 +96,10 @@ public actor CandidateChecks {
     }
     ids += catalog?.items.map(\.assetID) ?? []
     outcome.candidates = Set(ids).count
-    if let result = try? await locality.scan(ids) { outcome.locality = result }
+    do { outcome.locality = try await locality.scan(ids) } catch { outcome.incomplete = true }
     // Videos found on this iPhone just now are probed in this round too: the catalog is reloaded then.
     let screened = outcome.locality.local > 0 ? nil : catalog
-    if let screening = try? await formats.screen(catalog: screened) { outcome.formats = screening }
+    do { outcome.formats = try await formats.screen(catalog: screened) } catch { outcome.incomplete = true }
     outcome.elapsed = ContinuousClock.now - start
     return outcome
   }

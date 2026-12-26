@@ -2,6 +2,8 @@
 
 Duplicates are grouped again only when something the groups are made from changed; a decision, a locality answer, words, tags or a check that answers what's already stored only redoes the totals. Full stop.
 
-Why: grouping reads every feature print (about 3 KB a photo) and used to run after any signal at all, so a launch where no photo changed paid for it up to four times.
+A photo edited since it was analysed (`signalsDone` = 0) is in no duplicate group until its new image is analysed. Full stop.
 
-Guard tests: `HomeScanTests`, `QuietLaunchTests` (OverviewTests), `GroupingChangesTests` (StoreTests), `UnchangedChecksTests` (SquishTests).
+Why: grouping reads every feature print (about 3 KB a photo) and used to run after any signal at all, so a launch where no photo changed paid for it up to four times. A sync that rewrites a row with the same values still counts as a change, so syncs must write only rows that differ (PR #19). An edited photo keeps its old hash and print until then; grouped by them, the edit could be suggested for deletion as a copy of the unedited photo.
+
+Guard tests: `HomeScanTests`, `EditedPhotoGroupingTests`, `QuietLaunchTests` (OverviewTests), `GroupingChangesTests` (StoreTests), `UnchangedChecksTests` (SquishTests).

@@ -86,7 +86,7 @@ struct HomeScanTests {
 
   /// Everything `DuplicateGrouper`, `groupable`, `KeeperPolicy` and `CleanupSummary.kind` read, one column at a time.
   @Test(arguments: [
-    "deleted = 1", "mediaType = 2", "created = 5000", "burstId = 'x'", "phash = 77", "featurePrint = NULL",
+    "deleted = 1", "signalsDone = 0", "mediaType = 2", "created = 5000", "burstId = 'x'", "phash = 77", "featurePrint = NULL",
     "previewSide = 120", "estBytes = 999", "isFavorite = 1", "aesthetic = 0.9", "pixelW = 4000", "pixelH = 4000",
   ])
   func eachColumnRegroups(_ assignment: String) async throws {
@@ -100,7 +100,7 @@ struct HomeScanTests {
 
   @Test func everyGroupingColumnHasACaseAbove() {
     #expect(Set(Repositories.groupingColumns) == [
-      "id", "deleted", "mediaType", "created", "burstId", "phash", "featurePrint", "previewSide", "estBytes",
+      "id", "deleted", "signalsDone", "mediaType", "created", "burstId", "phash", "featurePrint", "previewSide", "estBytes",
       "isFavorite", "aesthetic", "pixelW", "pixelH",
     ])
   }
@@ -156,7 +156,7 @@ struct HomeScanTests {
     }
     for step in 0..<150 {
       let r = shot(&rng)
-      switch Int.random(in: 0..<9, using: &rng) {
+      switch Int.random(in: 0..<10, using: &rng) {
       case 0, 1: try await repo.upsertAssets([r])
       case 2: try await repo.markDeleted([r.id])
       case 3: try await repo.commitSignals([SignalFields(id: r.id, signalsDone: true, aesthetic: 0.1, phash: r.phash,
@@ -166,6 +166,7 @@ struct HomeScanTests {
       case 5: try await repo.updateTypes([(id: r.id, uti: "public.heic", estBytes: r.estBytes)])
       case 6: try? await repo.journalBegin(assetID: r.id, originalBytes: 2, newBytes: 1)
       case 7: try await repo.journalNoteNewAssetAsync(assetID: r.id, newAssetID: shot(&rng).id)
+      case 8: try await repo.resetForContentChange(ids: [r.id])
       default: try await repo.record(DecisionRecord(swipefileId: pile.id, assetId: r.id, verdict: .action, decidedAt: 1))
       }
       let truth = try await scratch.scan()

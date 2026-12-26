@@ -20,6 +20,7 @@ public actor HomeScan {
 
   private let repositories: Repositories
   private let scanner: CleanupScanner
+  private let group: @Sendable () async throws -> [[String]]
   private let regroupInterval: Duration
   private var changes: Task<GroupingChanges, any Error>?
   private var grouped: Grouped?
@@ -28,18 +29,33 @@ public actor HomeScan {
   public private(set) var groupings = 0
 
   public init(repositories: Repositories, regroupInterval: Duration = HomeScan.regroupInterval) {
+    self.init(repositories: repositories, regroupInterval: regroupInterval,
+              group: CleanupScanner(repositories: repositories).groups)
+  }
+
+  /// Tests make `group` fail.
+  init(repositories: Repositories, regroupInterval: Duration = HomeScan.regroupInterval,
+       group: @escaping @Sendable () async throws -> [[String]]) {
     self.repositories = repositories
     self.regroupInterval = regroupInterval
+    self.group = group
     scanner = CleanupScanner(repositories: repositories)
   }
 
   /// Fresh totals and keepers, over groups that match the Store as of this call. `indexing`: the Indexer is still
   /// working, so groups made less than `regroupInterval` ago are used even if they're behind (photos that left the
-  /// library are dropped either way); the scan after it finishes catches up.
+  /// library or were edited are dropped either way); the scan after it finishes catches up. If grouping fails, the totals are still
+  /// fresh, over the last groups, and the next scan tries again.
   public func scan(indexing: Bool = false) async throws -> CleanupSummary {
     let changes = try await observer()
-    let grouped = try await groups(changes, asked: changes.generation, indexing: indexing)
-    return try await scanner.scan(groups: grouped.ids)
+    let ids: [[String]]
+    do {
+      ids = try await groups(changes, asked: changes.generation, indexing: indexing).ids
+    } catch {
+      guard let grouped else { throw error }
+      ids = grouped.ids
+    }
+    return try await scanner.scan(groups: ids)
   }
 
   private func groups(_ changes: GroupingChanges, asked: UInt64, indexing: Bool) async throws -> Grouped {
@@ -60,7 +76,7 @@ public actor HomeScan {
   private func regroup(_ changes: GroupingChanges) async throws -> Grouped {
     defer { grouping = nil }  // before anyone waiting resumes
     let generation = changes.generation  // before the read: a write that lands during it counts as a later change
-    let ids = try await scanner.groups()
+    let ids = try await group()
     groupings += 1
     let fresh = Grouped(ids: ids, generation: generation, made: .now)
     grouped = fresh
