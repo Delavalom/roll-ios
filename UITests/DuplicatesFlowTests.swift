@@ -7,10 +7,17 @@ final class DuplicatesFlowTests: XCTestCase {
     continueAfterFailure = false
   }
 
+  /// Deletes photos, so never on someone's own phone.
+  override func setUpWithError() throws {
+    #if !targetEnvironment(simulator)
+      throw XCTSkip("deletes photos: simulator only")
+    #endif
+  }
+
   @MainActor
   func testASetIsDeletedDownToTheKeptShot() throws {
     let app = XCUIApplication()
-    app.launchArguments += ["-UITestSkipPaywall", "-onboardingComplete", "YES", "-UITestStubEmbedder"]
+    app.launchArguments += ["-UITestSkipPaywall", "-onboardingComplete", "YES", "-UITestStubEmbedder", "-UITestResetState"]
     app.launch()
     let allowInApp = app.buttons["home.photosAccess.continue"]
     if allowInApp.waitForExistence(timeout: 5) { allowInApp.tap() }
@@ -21,7 +28,8 @@ final class DuplicatesFlowTests: XCTestCase {
     for kind in ["duplicates", "similarShots"] {
       let card = app.buttons["home.card.\(kind)"]
       XCTAssertTrue(card.waitForExistence(timeout: 60))
-      sleep(8)
+      let counted = expectation(for: NSPredicate(format: "NOT label CONTAINS ' 0 extra'"), evaluatedWith: card)
+      _ = XCTWaiter.wait(for: [counted], timeout: 45)
       attach("home-\(kind)")
       if card.label.contains(" 0 extra") { continue }
       if !card.isHittable { app.swipeUp() }
