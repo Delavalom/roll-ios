@@ -65,6 +65,7 @@ extension Indexer {
   func markEdited(_ ids: [String]) {
     edits.mark(ids)
     dropBuffered(ids: Set(ids))
+    for id in ids { failedUpgrades[id] = nil }  // those attempts were for the old picture
   }
 
   /// `batch` without results for photos edited since it was put together.

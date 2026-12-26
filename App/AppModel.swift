@@ -317,6 +317,9 @@ final class AppModel {
       let observer = ChangeObserver()
       observer.start()
       for await change in observer.changes {
+        // First let the text and tag passes finish what they read from the old image: the reset of an edited photo then
+        // removes it, and whatever starts later reads the new one.
+        await self?.cancelAfterIndexPasses()
         _ = try? await indexer.apply(change)
         guard let self else { return }
         self.bumpLibrary()
