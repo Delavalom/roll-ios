@@ -145,6 +145,7 @@ public actor Indexer {
 
   var signalBuffer: [SignalFields] = []
   var failureBuffer: [String] = []
+  var edits = EditClock()
   var vectorBuffer: VectorBatch?
   var lastWrite: Task<Void, Error>?
   var lastSave: ContinuousClock.Instant?

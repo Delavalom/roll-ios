@@ -26,10 +26,13 @@ final class EventLog: Sendable {
 struct RecordingRepo: IndexRepository {
   let base: Repositories
   let log: EventLog
+  /// Runs after each library upsert has committed, before the Indexer hears about it (it can throw in its place).
+  var afterUpsert: (@Sendable () async throws -> Void)?
 
   func upsertAssets(_ records: [AssetRecord], contentChanged: Set<String>) async throws -> [String] {
     let reset = try await base.upsertAssets(records, contentChanged: contentChanged)
     if !reset.isEmpty { log.append("reset:\(reset.count)") }
+    try await afterUpsert?()
     return reset
   }
   func assetRefs(ids: [String]?) async throws -> [AssetRef] { try await base.assetRefs(ids: ids) }
@@ -267,8 +270,9 @@ struct Harness {
   }
 
   func indexer(embedder: Bool = true, config: IndexerConfig = Harness.testConfig, pollInterval: Duration = .milliseconds(2),
-               vectors sink: (any VectorSink)? = nil, library source: (any LibrarySource)? = nil) throws -> Indexer {
-    try Indexer(library: source ?? library, signals: signals, repo: recordingRepo,
+               vectors sink: (any VectorSink)? = nil, library source: (any LibrarySource)? = nil,
+               repo: (any IndexRepository)? = nil) throws -> Indexer {
+    try Indexer(library: source ?? library, signals: signals, repo: repo ?? recordingRepo,
                 thermal: ThermalGate(provider: thermal, pollInterval: pollInterval),
                 embedder: embedder ? Self.embedder : nil, vectors: embedder ? (sink ?? vectors) : sink, config: config)
   }

@@ -15,7 +15,7 @@ extension Indexer {
   /// the buffers, so calling again retries it). Returning normally means everything computed before the
   /// call is on disk. Safe during a run; the app calls it when going to the background.
   public func flush() async throws {
-    let batch = WriteBatch(signals: signalBuffer, failures: failureBuffer, vectors: vectorBuffer)
+    let batch = WriteBatch(time: edits.now, signals: signalBuffer, failures: failureBuffer, vectors: vectorBuffer)
     signalBuffer = []
     failureBuffer = []
     vectorBuffer = nil
@@ -24,13 +24,15 @@ extension Indexer {
 
   /// Signals and failed loads only; vectors stay buffered.
   func commitSignals() async throws {
-    let batch = WriteBatch(signals: signalBuffer, failures: failureBuffer, vectors: nil)
+    let batch = WriteBatch(time: edits.now, signals: signalBuffer, failures: failureBuffer, vectors: nil)
     signalBuffer = []
     failureBuffer = []
     try await enqueue(batch)
   }
 
   struct WriteBatch: Sendable {
+    /// `EditClock.now` when it was put together.
+    let time: Int
     var signals: [SignalFields]
     var failures: [String]
     var vectors: VectorBatch?
@@ -51,6 +53,7 @@ extension Indexer {
     let stage = WriteStage()
     let task = Task<Void, Error> {
       try await previous?.value
+      let batch = self.current(batch)
       if !batch.signals.isEmpty { try await repo.commitSignals(batch.signals) }
       stage.reached(1)
       if !batch.failures.isEmpty { try await repo.recordFailedAttempts(ids: batch.failures) }
@@ -67,6 +70,7 @@ extension Indexer {
       if !(batch.vectors?.items.isEmpty ?? true) { lastSave = .now }
     } catch {
       if lastWrite == task { lastWrite = nil }
+      let batch = current(batch)
       let reached = stage.value
       if reached < 1 { signalBuffer = batch.signals + signalBuffer }
       if reached < 2 { failureBuffer = batch.failures + failureBuffer }

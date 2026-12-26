@@ -4,4 +4,4 @@
 
 **Why:** without it, a photo edited while Roll was closed kept the old picture's search, text, tags and signals for good, and every cold launch rewrote the whole library and marked the search rows stale.
 
-**Guard tests:** `LaunchSyncTests` (IndexerTests) and `LibraryUpsertTests` (StoreTests).
+**Guard tests:** `LaunchSyncTests` and `LaunchSyncRaceTests` (IndexerTests), and `LibraryUpsertTests` (StoreTests).
