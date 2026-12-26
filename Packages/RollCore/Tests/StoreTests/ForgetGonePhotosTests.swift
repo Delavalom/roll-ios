@@ -206,28 +206,50 @@ struct ForgetGonePhotosTests {
   /// SQLite leaves deleted content in its files unless told otherwise, and FTS5 keeps deleted words until its segments
   /// merge. After forgetting, neither the print nor the words are anywhere in the files a backup would copy.
   @Test func nothingIsLeftInTheFiles() async throws {
+    try await Self.onDisk { repo, traces in
+      #expect(try await repo.forgetGonePhotos(goneBefore: Self.daysAgo(30)) == 20)
+      let left = try traces()
+      #expect(left.isEmpty)
+      #expect(try await repo.keywordCoverage(terms: ["plain"]).count == 20, "live words still found")
+    }
+  }
+
+  /// A read in progress keeps the old pages in the log, and by the next run there is no row left to clear.
+  @Test func aReadInTheWayOnlyDelaysIt() async throws {
+    try await Self.onDisk { repo, traces in
+      let snapshot = try (repo.database.writer as! DatabasePool).makeSnapshot()
+      #expect(try await repo.forgetGonePhotos(goneBefore: Self.daysAgo(30)) == 20)
+      let during = try traces()
+      #expect(!during.isEmpty, "or this test proves nothing")
+      try snapshot.close()
+      #expect(try await repo.forgetGonePhotos(goneBefore: Self.daysAgo(30)) == 0)
+      let left = try traces()
+      #expect(left.isEmpty)
+    }
+  }
+
+  /// A database file with 20 photos gone for 31 days and 20 live ones; `traces` lists what of the gone ones is still in
+  /// its files.
+  private static func onDisk(_ body: (Repositories, () throws -> [String]) async throws -> Void) async throws {
     try await Fixtures.withTempDirectory { dir in
       let url = dir.appendingPathComponent("roll.sqlite")
       let repo = Repositories(try AppDatabase.open(at: url))
-      let print = Data("PRINTMARKER".utf8), word = Data("zebraquux".utf8)
-      var records = (0..<40).map { Self.full("p\($0)") }
-      for i in 0..<20 { records[i].featurePrint = Data((0..<270).flatMap { _ in print }) }
-      try await repo.replaceAssetsForTesting(records)
-      try await repo.commitText(records.prefix(20).map { TextFields(id: $0.id, text: "zebraquux total", revision: "r", side: 960) })
-      try await repo.commitText(records.suffix(20).map { TextFields(id: $0.id, text: "plain total", revision: "r", side: 960) })
-      func traces(_ marker: Data) throws -> Bool {
-        try ["", "-wal"].contains { suffix in
-          let path = url.path + suffix
-          guard FileManager.default.fileExists(atPath: path) else { return false }
-          return try Data(contentsOf: URL(fileURLWithPath: path)).range(of: marker) != nil
-        }
+      let markers = ["PRINTMARKER", "zebraquux"]
+      func traces() throws -> [String] {
+        let files = try ["", "-wal"].map { url.path + $0 }.filter(FileManager.default.fileExists)
+          .map { try Data(contentsOf: URL(fileURLWithPath: $0)) }
+        return markers.filter { marker in files.contains { $0.range(of: Data(marker.utf8)) != nil } }
       }
-      #expect(try traces(print) && traces(word))
-      try await repo.markDeleted(records.prefix(20).map(\.id), at: Self.daysAgo(31))
-      #expect(try await repo.forgetGonePhotos(goneBefore: Self.daysAgo(30)) == 20)
-      #expect(try !traces(print), "image fingerprint")
-      #expect(try !traces(word), "recognised words")
-      #expect(try await repo.keywordCoverage(terms: ["plain"]).count == 20, "live words still found")
+      var records = (0..<40).map { full("p\($0)") }
+      for i in 0..<20 { records[i].featurePrint = Data(String(repeating: markers[0], count: 270).utf8) }
+      try await repo.replaceAssetsForTesting(records)
+      try await repo.commitText(records.enumerated().map { i, record in
+        TextFields(id: record.id, text: i < 20 ? "zebraquux total" : "plain total", revision: "r", side: 960)
+      })
+      let stored = try traces()
+      #expect(stored == markers)
+      try await repo.markDeleted(records.prefix(20).map(\.id), at: daysAgo(31))
+      try await body(repo, traces)
     }
   }
 }

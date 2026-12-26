@@ -26,12 +26,13 @@ shrink ("squish"), and find the photos you describe (Find). All of that analysis
   library (the location your camera saved with it, if any). Place names come from a list of places built into the app
   (from GeoNames), so Roll works out which city or country a photo is in on your iPhone, without looking anything up
   online. Roll doesn't use Location Services and never asks where you are now.
-- If you use iCloud Photos, some of your photos may only be in iCloud. Roll starts a download from your own iCloud
-  Photos library only on Wi-Fi, and only in these cases. Without asking first: to show you a photo in a swipe pile (or
-  one of the next few) when your iPhone has no image of it, and to show you a photo full screen when your iPhone only
-  has a small image of it. Only if you turn it on: to analyze photos from their originals while your iPhone is
-  charging ("Improve with iCloud originals"), and to squish an original that is only in iCloud. These downloads are
-  between your device and Apple, as part of iCloud Photos.
+- If you use iCloud Photos, some of your photos may only be in iCloud. Roll checks that you are on Wi-Fi, then
+  downloads from your own iCloud Photos library, only in these cases. Without asking first: to show you a photo in a
+  swipe pile (or one of the next few) when your iPhone has no image of it, and to show you a photo full screen when
+  your iPhone only has a small image of it. Only if you turn it on: to analyze photos from their originals while your
+  iPhone is charging ("Improve with iCloud originals"), and to squish an original that is only in iCloud. For a
+  squish, Roll checks for Wi-Fi when you start: if you leave Wi-Fi before it is done, it can go on over mobile data.
+  These downloads are between your device and Apple, as part of iCloud Photos.
 
 ## What Roll stores on your iPhone
 
@@ -45,7 +46,8 @@ Roll keeps its working data in the app's own private storage on your iPhone:
 - your swipefiles: their names, the descriptions you type, your swipe decisions, and small models trained on your
   device from those decisions;
 - a record of your squishes (which item, which copy, when, and both file sizes), so an interrupted squish can be
-  finished or undone and Roll doesn't offer to squish its own copies;
+  finished or undone and Roll doesn't offer to squish its own copies. Until about 30 days after a squish is done, it
+  also holds the dates, place and albums of both, used to check the copy against the original;
 - a count of the cleanups you have used on the free tier;
 - the downloaded AI model.
 
@@ -54,12 +56,13 @@ the image fingerprints, photo locations, words, scene labels, your swipefiles an
 excluded, so if you back up your iPhone to iCloud or to a computer, it is included in that backup, which is stored
 by Apple or on your computer and not by us.
 
-When a photo or video leaves your library, or you stop sharing it with Roll, Roll removes its AI embedding, words and
-scene labels. It keeps the rest for about 30 days, because a photo can come back from Recently Deleted. After that,
-the next time you open Roll and it reads your library, it clears where and when the photo was taken, its image
-fingerprints, its scores and everything else in the index about it. What stays is its identifier, whether it was a
-photo or a video, the day it went, your swipe decisions, the small models trained from them, and the record of its
-squish if there was one. A backup made before then keeps what it held.
+When a photo or video leaves your library, or you give Roll limited access that leaves it out, Roll removes its AI
+embedding, words and scene labels. It keeps the rest for about 30 days, because a photo can come back from Recently
+Deleted. After that, the next time you open Roll and it reads your library, it clears where and when the photo was
+taken, its image fingerprints, its scores and everything else in the index about it. What stays is its identifier,
+whether it was a photo or a video, the day it went, your swipe decisions, the small models trained from them, and the
+record of its squish if there was one. A backup made before then keeps what it held. If you turn off Roll's photo
+access completely, Roll keeps what it stored until you turn it on again or delete the app.
 
 Everything Roll stores is deleted when you delete the app.
 

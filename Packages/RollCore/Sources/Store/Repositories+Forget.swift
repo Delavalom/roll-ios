@@ -46,8 +46,7 @@ extension Repositories {
       try Int64.fetchAll(db, sql: "SELECT rowid FROM asset WHERE \(gone) AND (\(anythingLeft))")
     }
     let anyRows = !rowids.isEmpty
-    let others = try await database.writer.write { db in
-      let before = db.totalChangesCount
+    try await database.writer.write { db in
       for table in ["squishRefusal", "videoProbe"] {
         try db.execute(sql: "DELETE FROM \(table) WHERE assetId IN (SELECT id FROM asset WHERE \(gone))")
       }
@@ -58,7 +57,6 @@ extension Repositories {
       // The words' rows went long ago, but the keyword index keeps deleted words until its parts are merged. Before the
       // rows below, so a kill in between repeats it.
       if anyRows { try db.execute(sql: "INSERT INTO assetTextFts(assetTextFts) VALUES ('optimize')") }
-      return db.totalChangesCount - before
     }
     var forgotten = 0
     for start in stride(from: 0, to: rowids.count, by: Self.batchSize) {
@@ -71,7 +69,7 @@ extension Repositories {
         return count
       }
     }
-    if anyRows || others > 0 { try await checkpoint() }
+    try await checkpoint()
     return forgotten
   }
 
@@ -96,8 +94,9 @@ extension Repositories {
     guard code == SQLITE_OK else { throw DatabaseError(resultCode: ResultCode(rawValue: code), message: db.lastErrorMessage, sql: sql) }
   }
 
-  /// Moves the cleared pages from the write-ahead log into the database file, which still has the old ones. If a read is
-  /// in the way, SQLite does it later by itself.
+  /// Moves the cleared pages from the write-ahead log into the database file, which still has the old ones, and empties
+  /// the log. A read in the way makes it fail, and so does a kill just before it, so every run does it, also one that
+  /// had nothing to clear.
   private func checkpoint() async throws {
     try await database.writer.writeWithoutTransaction { db in
       if (try? db.checkpoint(.truncate)) == nil { _ = try? db.checkpoint(.passive) }

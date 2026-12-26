@@ -19,15 +19,16 @@ a feed or a backup service.
 - **Forget deleted photos.** 30 days after a photo leaves the library, the next full sync clears everything Roll stored
   about it except its identifier, its kind, the day it went, the decisions and the squish record.
   [docs/data-rules/deleted-photos.md]
-- **Download from iCloud only in these cases**, always from the person's own library and started only on Wi-Fi (or a
-  cable; Low Data Mode doesn't stop the ones marked *):
+- **Download from iCloud only in these cases**, always from the person's own library, after checking for Wi-Fi
+  (or a cable; Low Data Mode doesn't stop the ones marked *):
   1. *A swipe card (the top one and the next three) with no image at all on the iPhone. No opt-in.
      [Library/CardImage.swift `CardImageRequest.card`, Features/Swipefiles/CardImages.swift]
   2. *A photo opened full screen, from a pile or from Ask, when the local image is under 1,000 px. No opt-in.
      [`CardImageRequest.fullScreen`, Features/Swipefiles/CardView.swift `FullScreenPhoto`]
   3. "Improve with iCloud originals", off by default, only while charging: photos analyzed from a small preview, then
      words not read yet. [AppModel+Checks.swift `refreshUpgrade`, Indexer, TextIndexer]
-  4. *Squish with "Allow iCloud downloads (Wi-Fi)" on, off by default. [SquishModel, Squish/ReplaceFlow.swift]
+  4. *Squish with "Allow iCloud downloads (Wi-Fi)" on, off by default. Wi-Fi is checked when the run is prepared, not
+     again per item, so a run that leaves Wi-Fi goes on over mobile data. [SquishModel, Squish/ReplaceFlow.swift]
   5. *"Make a video", which ships off. [Shared/Features.swift, Features/Memories/PhotoKitReelSource.swift]
 
   A new path is added here and to the privacy policy in the same PR.
