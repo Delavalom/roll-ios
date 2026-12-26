@@ -1,8 +1,9 @@
 import XCTest
 
 /// The paywall after the taste scan leads with the scan's own number: "You can free about X on this iPhone" on the
-/// results, then "Free about X on this iPhone" on the paywall, the same X. Below `PaywallPitch.minimumBytes` (100 MB)
-/// the paywall keeps its generic header. Needs the seeded Roll-QA simulator (`just seed-sim`); the headline doesn't
+/// results, then "Free about X on this iPhone" on the paywall, the same X. The simulator's originals are all on the
+/// device and the seeded 60 s video alone saves more than `PaywallPitch.minimumBytes` (100 MB), so an empty result
+/// fails: it means nothing was checked before the numbers were added up (docs/data-rules/on-phone-totals.md). Needs the seeded Roll-QA simulator (`just seed-sim`); the headline doesn't
 /// need RevenueCat, so it runs without the network.
 final class OnboardingPitchTests: XCTestCase {
   override func setUp() {
@@ -30,7 +31,9 @@ final class OnboardingPitchTests: XCTestCase {
     XCTAssertTrue(found.waitForExistence(timeout: 600), "the taste scan didn't finish")
     let continueButton = app.buttons["Continue"]
     waitUntil(timeout: 10) { continueButton.isEnabled }
-    let scanLine = found.label
+    let scanLine = Self.normalized(found.label)
+    let foundSection = app.staticTexts.matching(NSPredicate(format: "label ==[c] 'Found on this iPhone so far'"))
+      .firstMatch.exists
     let attachment = XCTAttachment(screenshot: app.screenshot())
     attachment.name = "taste-scan-result"
     attachment.lifetime = .keepAlways
@@ -44,17 +47,11 @@ final class OnboardingPitchTests: XCTestCase {
     shot.lifetime = .keepAlways
     add(shot)
 
-    let size = Self.size(in: scanLine)
-    let shown = size.map(Self.bytes) ?? 0
-    // "100 MB" on screen can be 99.6 MB underneath: right at the floor either header is correct.
-    if abs(shown - 100_000_000) < 1_000_000 { return }
-    if let size, shown >= 100_000_000 {
-      XCTAssertEqual(Self.normalized(headline.label), "Free about \(size) on this iPhone", "scan said: \(scanLine)")
-      XCTAssertTrue(app.staticTexts["paywall.subline"].exists, "the subline names what was found")
-    } else {
-      XCTAssertEqual(headline.label, "Get your space back without uploading your photos", "scan said: \(scanLine)")
-      XCTAssertTrue(app.staticTexts["paywall.subhead"].exists, "the outcome headline's how and anchor")
-    }
+    let size = try XCTUnwrap(Self.size(in: scanLine), "the scan found nothing on this iPhone: \(scanLine)")
+    XCTAssertTrue(foundSection, "the results name what was found, under words that match what's counted")
+    XCTAssertGreaterThan(Self.bytes(size), 100_000_000, "under the paywall's floor: seed the simulator again")
+    XCTAssertEqual(Self.normalized(headline.label), "Free about \(size) on this iPhone", "scan said: \(scanLine)")
+    XCTAssertTrue(app.staticTexts["paywall.subline"].exists, "the subline names what was found")
   }
 
   /// "You can free about 1.2 GB on this iPhone" → "1.2 GB" (non-breaking spaces made plain).

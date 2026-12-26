@@ -79,6 +79,8 @@ final class TasteScanModel {
   private(set) var summary = CleanupSummary()
   /// Up to 6 ids from the Screenshots swipefile.
   private(set) var screenshotPreview: [String] = []
+  /// The photos are analysed; Roll is finding out which originals are on this iPhone (a few seconds, then results).
+  private(set) var isChecking = false
   /// The device's storage, read with the results.
   private(set) var storage: StorageSnapshot?
 
@@ -126,7 +128,9 @@ final class TasteScanModel {
   }
 
   private func loadResults() async throws {
-    summary = try await CleanupScanner(repositories: app.repositories).scan()
+    isChecking = true
+    defer { isChecking = false }
+    summary = try await app.tasteScanResults()
     storage = try? StorageStats.snapshot()
     screenshotPreview = try await app.previewCards(for: .screenshots, limit: 6)
   }

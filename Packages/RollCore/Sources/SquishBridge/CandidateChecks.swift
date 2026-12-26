@@ -2,7 +2,8 @@ import Foundation
 import Overview
 import Store
 
-/// The checks that follow indexing: where the cleanup candidates' originals are (`LocalityScanner`), then the formats
+/// The checks that follow indexing: where the cleanup candidates' originals are, then the rest of the library's with
+/// what's left of the budget (`LocalityScanner`), then the formats
 /// of local big videos (`SquishFormatScreen`). The app runs them once its type lookups have drained, outside the
 /// indexing task (a PhotoKit request that never answers can't hold indexing up; both checks time out), and again when
 /// a later indexing loop drains. Keep one for the launch: the scanner and the screen remember what they checked, so a
@@ -45,10 +46,10 @@ public actor CandidateChecks {
     }
   }
 
-  private let repositories: Repositories
-  private let home: HomeScan
-  private let locality: LocalityScanner
-  private let formats: SquishFormatScreen
+  let repositories: Repositories
+  let home: HomeScan
+  let locality: LocalityScanner
+  let formats: SquishFormatScreen
   private var running = false
   /// A call made during a round: its candidates (`.some(nil)`: compute them).
   private var queued: [String]??
@@ -96,7 +97,7 @@ public actor CandidateChecks {
     }
     ids += catalog?.items.map(\.assetID) ?? []
     outcome.candidates = Set(ids).count
-    do { outcome.locality = try await locality.scan(ids) } catch { outcome.incomplete = true }
+    do { outcome.locality = try await locality.scan(ids, thenLibrary: true) } catch { outcome.incomplete = true }
     // Videos found on this iPhone just now are probed in this round too: the catalog is reloaded then.
     let screened = outcome.locality.local > 0 ? nil : catalog
     do { outcome.formats = try await formats.screen(catalog: screened) } catch { outcome.incomplete = true }

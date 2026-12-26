@@ -61,6 +61,14 @@ extension Repositories {
     }
   }
 
+  /// What was kept in a swipefile ("keep" decisions).
+  public func keptIDs(swipefileId: String) async throws -> Set<String> {
+    try await database.writer.read { db in
+      try String.fetchSet(db, sql: "SELECT assetId FROM decision WHERE swipefileId = ? AND verdict = ?",
+                          arguments: [swipefileId, Verdict.keep.rawValue])
+    }
+  }
+
   /// Stores the decision, replacing any earlier one for the same (swipefile, asset).
   public func record(_ decision: DecisionRecord) async throws {
     try await database.writer.write { db in try decision.save(db) }

@@ -111,6 +111,10 @@ public struct CleanupSummary: Sendable, Equatable {
   /// Every cleanup candidate (deletions, and big videos Squish would offer), largest first, whatever its locality: what
   /// `LocalityScanner` checks.
   public var localityCandidates: [String] = []
+  /// The same candidates with what each frees, most first (`CandidateChecks.firstLook`'s order).
+  public var freeableItems: [FreeableItem] = []
+  /// Left out of their category's total: the user kept them in its pile.
+  public var kept = KeptPhotos()
   /// Every live asset.
   public var library = CategoryTotal.zero
   /// Distinct live assets with a decision waiting to be applied in the user's swipefiles (`CleanupScanner` leaves the
@@ -133,22 +137,23 @@ public struct CleanupSummary: Sendable, Equatable {
   /// may be Dolby Vision); it still counts in full when it's a deletion candidate. nil treats every video as probed
   /// (pure tests and previews only; `CleanupScanner` always passes the Store's set). `videoFacts`
   /// (`Repositories.videoProbeFacts`) plan probed videos by what their file measured, so an already compact one adds
-  /// no squish savings.
+  /// no squish savings. `kept` photos leave their own category (and, unless something else offers them, the headline).
   public static func make(records: [AssetRecord], groups rawGroups: [[String]],
                           pictures: [String: GroupedLibrary.Picture] = [:], queuedAssetIds: [String] = [],
                           swipefileCount: Int = 0, squishExcluding: Set<String> = [],
                           probedVideos: Set<String>? = nil,
-                          videoFacts: [String: VideoProbeFacts] = [:]) -> CleanupSummary {
+                          videoFacts: [String: VideoProbeFacts] = [:],
+                          kept: KeptPhotos = KeptPhotos()) -> CleanupSummary {
     var summary = CleanupSummary()
+    summary.kept = kept
     let byId = Dictionary(records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     summary.library = total(records)
     summary.swipefileCount = swipefileCount
 
     var freeable = Set<String>()
     var bigVideos: [AssetRecord] = []
-    for (category, preset) in [(CleanupCategory.screenshots, Preset.screenshots), (.blurry, .blurry),
-                               (.bigVideos, .bigVideos)] {
-      let matching = records.filter(preset.candidateFilter)
+    for (category, preset) in KeptPhotos.piles {
+      let matching = records.filter { preset.candidateFilter($0) && !kept.contains($0.id, in: category) }
       summary.totals[category] = total(matching)
       if category == .bigVideos { bigVideos = matching } else { freeable.formUnion(matching.map(\.id)) }
     }
@@ -175,6 +180,7 @@ public struct CleanupSummary: Sendable, Equatable {
       guard let savings = SquishPlanner.offer(for: video, keep4K: false, facts: videoFacts[video.id])?.estimatedSavings
       else { continue }
       candidates.append((video.id, video.estBytes))
+      summary.freeableItems.append(FreeableItem(id: video.id, frees: savings, isSquish: true))
       guard probedVideos.map({ $0.contains(video.id) }) != false else { continue }
       summary.bigVideoSavings += savings
       switch video.locality {
@@ -186,6 +192,7 @@ public struct CleanupSummary: Sendable, Equatable {
       guard let record = byId[id] else { continue }
       summary.freeableBytes += record.estBytes
       candidates.append((record.id, record.estBytes))
+      summary.freeableItems.append(FreeableItem(id: record.id, frees: record.estBytes, isSquish: false))
       switch record.locality {
       case .onDevice: summary.freeableOnDevice += record.estBytes
       case .iCloud, .unknown: summary.freeableInCloud += record.estBytes
@@ -193,6 +200,7 @@ public struct CleanupSummary: Sendable, Equatable {
     }
     summary.freeableBytes += summary.bigVideoSavings
     summary.freeableOnDevice += summary.bigVideoSavingsOnDevice
+    summary.freeableItems.sort { ($0.frees, $1.id) > ($1.frees, $0.id) }
     summary.localityCandidates = candidates.sorted { ($0.bytes, $1.id) > ($1.bytes, $0.id) }.map(\.id)
     summary.queued = total(Set(queuedAssetIds).compactMap { byId[$0] })
     return summary
@@ -273,7 +281,7 @@ public struct CleanupScanner: Sendable {
                  swipefileCount: swipefiles.filter { !SystemSwipefile.isHidden($0) }.count,
                  squishExcluding: copies.union(try await repositories.activeSquishRefusals().map(\.assetId))
                    .union(try await repositories.openJournalAssetIDs()),
-                 probedVideos: Set(facts.keys), videoFacts: facts)
+                 probedVideos: Set(facts.keys), videoFacts: facts, kept: try await KeptPhotos.load(repositories))
   }
 }
 
