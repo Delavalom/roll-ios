@@ -49,7 +49,7 @@ private struct DuplicatesList: View {
     .safeAreaInset(edge: .bottom) {
       if model.queuedCount > 0 {
         VStack(spacing: Roll.Space.xs) {
-          FreeLimitLine(count: model.queuedCount, queue: model.swipefileId)
+          FreeLimitLine(picked: model.queued, queue: model.swipefileId)
           Button {
             committing = true
           } label: {

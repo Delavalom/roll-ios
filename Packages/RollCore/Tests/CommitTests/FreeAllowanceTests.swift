@@ -67,6 +67,13 @@ struct FreeAllowanceTests {
     #expect(try await quota.allowance(for: [SheetQueues.squishId]) == FreeAllowance(remaining: 50, here: 60, elsewhere: 1))
   }
 
+  @Test func aPhotoPickedHereAndQueuedInAnotherPileCountsOnce() async throws {
+    try await queue(ids("v", 30), in: CF.swipefile("p"))
+    let picked = Set(ids("v", 30))
+    #expect(try await quota.allowance(for: [SheetQueues.squishId], picked: picked) == FreeAllowance(remaining: 50, here: 30))
+    #expect(try await quota.allowance(for: ["q"], picked: ["new"]) == FreeAllowance(remaining: 50, here: 1, elsewhere: 30))
+  }
+
   @Test func theWords() {
     func says(_ remaining: Int, _ here: Int, _ elsewhere: Int = 0) -> [String?] {
       let a = FreeAllowance(remaining: remaining, here: here, elsewhere: elsewhere)

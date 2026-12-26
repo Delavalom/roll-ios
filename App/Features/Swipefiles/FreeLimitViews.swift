@@ -48,11 +48,16 @@ struct FreeLimitNotice: View {
 }
 
 /// The same line above the button of a screen that marks photos some other way (Duplicates, Squish): how many free
-/// cleanups are left, or the notice once `count` uses them up.
+/// cleanups are left, or the notice once `picked` uses them up.
 struct FreeLimitLine: View {
   /// Photos marked on this screen, and the queue they go to.
-  let count: Int
+  let picked: Set<String>
   let queue: String
+
+  private struct Measured: Equatable {
+    let picked: Set<String>
+    let revision: Int
+  }
 
   @Environment(AppModel.self) private var app
   @State private var allowance: FreeAllowance?
@@ -72,10 +77,8 @@ struct FreeLimitLine: View {
       }
     }
     .frame(maxWidth: .infinity)
-    .task(id: [count, app.libraryRevision]) {
-      guard var now = try? await app.quota.allowance(for: [queue]) else { return }
-      now.here = count
-      allowance = now
+    .task(id: Measured(picked: picked, revision: app.libraryRevision)) {
+      if let now = try? await app.quota.allowance(for: [queue], picked: picked) { allowance = now }
     }
     .sheet(isPresented: $showingPaywall) {
       PaywallView(provider: app.entitlements, pitch: app.home.paywallPitch) { showingPaywall = false }
@@ -83,25 +86,34 @@ struct FreeLimitLine: View {
   }
 }
 
-/// After a run: what the free limit held back, so a short "Deleted 50" never reads as photos being skipped.
+/// After a run: what the free limit held back, so a short "Deleted 50" never reads as photos being skipped. With Roll
+/// Pro just unlocked it only shows while squished copies have to be settled first.
 struct HeldBackNotice: View {
   let count: Int
   /// The Squish screen's queue is emptied when its sheet closes, so nothing stays queued there.
   let staysQueued: Bool
+  let isPro: Bool
   let unlock: () -> Void
 
   var body: some View {
     let one = count == 1
-    Button(action: unlock) {
-      RollNotice(symbol: "lock.fill", title: "\(count.formatted()) more \(one ? "needs" : "need") Roll Pro",
-                 message: "\(one ? "It's" : "They're") past your \(FreeQuota.limit) free cleanups"
-                   + (staysQueued ? ", and \(one ? "stays" : "stay") queued until you unlock it."
-                     : ", so \(one ? "it wasn't" : "they weren't") squished."))
-        .contentShape(RoundedRectangle(cornerRadius: Roll.Radius.card, style: .continuous))
+    if isPro {
+      RollNotice(symbol: "hourglass", title: "\(count.formatted()) more to go",
+                 message: "Replace or remove the copies listed here first. Then Roll shows you the rest.")
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("commit.heldBack")
+    } else {
+      Button(action: unlock) {
+        RollNotice(symbol: "lock.fill", title: "\(count.formatted()) more \(one ? "needs" : "need") Roll Pro",
+                   message: "\(one ? "It's" : "They're") past your \(FreeQuota.limit) free cleanups"
+                     + (staysQueued ? ", and \(one ? "stays" : "stay") queued until you unlock it."
+                       : ", so \(one ? "it wasn't" : "they weren't") squished."))
+          .contentShape(RoundedRectangle(cornerRadius: Roll.Radius.card, style: .continuous))
+      }
+      .buttonStyle(PressScale())
+      .accessibilityElement(children: .combine)
+      .accessibilityHint("Shows Roll Pro")
+      .accessibilityIdentifier("commit.heldBack")
     }
-    .buttonStyle(PressScale())
-    .accessibilityElement(children: .combine)
-    .accessibilityHint("Shows Roll Pro")
-    .accessibilityIdentifier("commit.heldBack")
   }
 }

@@ -47,9 +47,12 @@ public struct FreeAllowance: Sendable, Equatable {
 }
 
 extension FreeQuota {
-  /// The free limit as the pile (or piles) `swipefileIds` meets it. Only for someone without Pro.
-  public func allowance(for swipefileIds: [String]) async throws -> FreeAllowance {
+  /// The free limit as the pile (or piles) `swipefileIds` meets it. Only for someone without Pro. `picked`: what a
+  /// screen has marked so far, in place of what its queue holds.
+  public func allowance(for swipefileIds: [String], picked: Set<String>? = nil) async throws -> FreeAllowance {
     let waiting = try await repositories.waitingCleanups(in: swipefileIds, albumAdds: Self.countsAlbumAdds)
-    return FreeAllowance(remaining: try await remaining(), here: waiting.here, elsewhere: waiting.elsewhere)
+    let here = picked ?? waiting.here
+    return FreeAllowance(remaining: try await remaining(), here: here.count,
+                         elsewhere: waiting.elsewhere.subtracting(here).count)
   }
 }

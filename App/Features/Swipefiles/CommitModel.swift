@@ -122,19 +122,25 @@ final class CommitModel {
     return false
   }
 
-  /// The paywall closed. Unlocked from a finished run: plan what it held back, right here. Closed without unlocking, a
-  /// finished run stays on screen.
+  /// The paywall closed. Before a run, plan again: Roll Pro may cover it all now.
   func paywallClosed() async {
     switch phase {
+    case .done, .cancelled, .stopped: await continueWithPro()
+    default: await load()
+    }
+  }
+
+  /// Roll Pro was unlocked from a finished run: plan what it held back, right here. Copies still waiting next to their
+  /// originals come first (`HeldBackNotice` says so); settling them brings this back.
+  private func continueWithPro() async {
+    switch phase {
     case .done(let report), .cancelled(let report), .stopped(let report, _):
-      guard isPro, heldBack > 0 else { return }
+      guard isPro, heldBack > 0, !report.hasUnsettledCopies else { return }
       heldBack = 0
-      // Copies still waiting next to their originals: planning those originals again would squish them twice.
-      guard report.pendingSquishCopies.isEmpty, report.squishSkipped.isEmpty, report.squishUnregistered.isEmpty else { return }
       earlier = report
+      await load()
     default: break
     }
-    await load()
   }
 
   func apply() async {
@@ -197,6 +203,7 @@ final class CommitModel {
       progressText = "The copies couldn't be removed."
     }
     app.bumpLibrary()
+    await continueWithPro()
   }
 
   /// `deletes`: how many this run was asked for.
@@ -222,6 +229,7 @@ final class CommitModel {
     }
     progressText = nil
     app.bumpLibrary()
+    await continueWithPro()
   }
 
   /// The plan's held back items that are still queued (a delete may have taken the last shot of a set off the queue).

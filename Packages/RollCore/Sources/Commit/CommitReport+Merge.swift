@@ -1,4 +1,9 @@
 extension CommitReport {
+  /// Squished copies still sit next to their originals. Planning the queue again now would squish those originals twice.
+  public var hasUnsettledCopies: Bool {
+    !pendingSquishCopies.isEmpty || !squishSkipped.isEmpty || !squishUnregistered.isEmpty
+  }
+
   /// One report for two runs of the same sheet, `next` after this one. A squish that failed and was tried again has only
   /// its last answer.
   public func followed(by next: CommitReport) -> CommitReport {

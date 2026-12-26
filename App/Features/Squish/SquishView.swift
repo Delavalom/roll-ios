@@ -38,7 +38,7 @@ private struct SquishList: View {
     .safeAreaInset(edge: .bottom) {
       if !model.selectedItems.isEmpty {
         VStack(spacing: Roll.Space.xs) {
-          FreeLimitLine(count: model.selectedItems.count, queue: SquishQueue.swipefileId)
+          FreeLimitLine(picked: Set(model.selectedItems.map(\.assetID)), queue: SquishQueue.swipefileId)
           Button {
             Task {
               let prepared = await model.prepareRun()

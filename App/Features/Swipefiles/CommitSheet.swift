@@ -260,7 +260,7 @@ struct CommitSheet: View {
 
   @ViewBuilder private var heldBackRow: some View {
     if model.heldBack > 0 {
-      HeldBackNotice(count: model.heldBack, staysQueued: model.keepsQueue) { showingPaywall = true }
+      HeldBackNotice(count: model.heldBack, staysQueued: model.keepsQueue, isPro: model.isPro) { showingPaywall = true }
     }
   }
 

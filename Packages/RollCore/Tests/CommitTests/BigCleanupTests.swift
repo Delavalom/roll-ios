@@ -48,6 +48,12 @@ struct BigCleanupTests {
     #expect(both.quotaSpent == 1)
     #expect(CommitReport().followed(by: pro) == pro)
 
+    let copy = SquishedCopy(assetID: "v", newAssetID: "copy", originalBytes: 2, newBytes: 1)
+    var waiting = CommitReport(), skipped = CommitReport(), unchecked = CommitReport(), settled = CommitReport()
+    waiting.pendingSquishCopies = [copy]; skipped.squishSkipped = [copy]; unchecked.squishUnregistered = [copy]
+    settled.squished = [copy]
+    #expect([waiting, skipped, unchecked, settled].map(\.hasUnsettledCopies) == [true, true, true, false])
+
     free.squishFailures = [SquishFailure(assetID: "v", error: TestError()), SquishFailure(assetID: "w", error: TestError())]
     pro.squishFailures = [SquishFailure(assetID: "v", error: TestError())]
     #expect(free.followed(by: pro).squishFailures.map(\.assetID) == ["w", "v"], "tried again: one answer, not two")
