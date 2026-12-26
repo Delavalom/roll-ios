@@ -13,12 +13,13 @@ permissions:
 
 concurrency:
   # A new push to a pull request replaces its older run. Each merge to main keeps its own run.
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
   build-and-test:
-    runs-on: macos-latest
+    # Xcode 27: the tests use its iOS and macOS SDKs (PHAssetMediaSubtype.photoAnimation). macos-latest still has Xcode 26.
+    runs-on: xcode-27
     timeout-minutes: 60
     defaults:
       run:
@@ -26,7 +27,7 @@ jobs:
     steps:
       # actions/checkout only writes under the workspace, so both repos go in subfolders of it, side by side:
       # $GITHUB_WORKSPACE/roll-ios and $GITHUB_WORKSPACE/embeddinggemma-coreml (the layout project.yml and
-      # Package.swift expect).
+      # Package.swift expect). The sibling is its latest main, as in local checkouts, so a breaking change there fails here.
       - name: Check out roll-ios
         uses: actions/checkout@v7
         with:
@@ -71,4 +72,5 @@ jobs:
           path: |
             roll-ios/Packages/RollCore/.build/test-results*.xml
             roll-ios/STATUS.md
+          include-hidden-files: true  # the XML is in .build
           if-no-files-found: ignore

@@ -13,7 +13,7 @@ let gemmaPkg = "swift"  // path dependencies are identified by their directory n
 
 /// The sibling checkout is required for the app and most modules. Without it (a checkout of this repo
 /// alone, or `ROLL_WITHOUT_GEMMA=1`), the package shrinks to the modules that don't use it, so their tests
-/// still run: Library, Signals, Monitor and ModelInstall.
+/// still run (`standalone`, at the end of this file).
 let hasGemma = Context.environment["ROLL_WITHOUT_GEMMA"] == nil
   && FileManager.default.fileExists(atPath: "\(gemmaDir)/Package.swift")
 
