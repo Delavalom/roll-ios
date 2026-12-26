@@ -47,6 +47,25 @@ final class SetupFlowTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["What should we clear today?"].waitForExistence(timeout: 15), "Continue didn't reach Home")
   }
 
+  /// The model waits for the taste scan (`TasteScanModel.start`), so it must still start by itself once the results are
+  /// up. (The wait isn't checked here: the seeded library scans too fast to look at the screen in between.)
+  @MainActor
+  func testTheModelStartsAfterTheTasteScan() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-UITestSkipPaywall", "-UITestHoldModel", "-UITestResetState"]
+    app.launch()
+    for _ in 0..<2 {
+      let next = app.buttons["Continue"]
+      XCTAssertTrue(next.waitForExistence(timeout: 15))
+      waitUntil(timeout: 10) { next.isHittable && next.isEnabled }
+      next.tap()
+    }
+    allowPhotosAccessIfAsked()
+    XCTAssertTrue(labelled("Here's what Roll found").waitForExistence(timeout: 120), "the taste scan didn't finish")
+    XCTAssertTrue(labelled("Downloading the on-device AI").waitForExistence(timeout: 10), "the model never started")
+    shot("scan-results")
+  }
+
   /// Home's card while the model downloads: the stage, the bar and the one tap, which opens the setup screen.
   @MainActor
   func testHomeCardOpensSetup() throws {

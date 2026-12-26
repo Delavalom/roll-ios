@@ -46,7 +46,7 @@ final class OnboardingModel {
     app.access.canRead ? (step = .setup) : finish()
   }
 
-  /// Asks for Photos access; on success the model download and the taste scan start.
+  /// Asks for Photos access; on success the taste scan starts (the model waits for it, `TasteScanModel.start`).
   func requestAccess() async {
     isRequesting = true
     defer { isRequesting = false }
@@ -65,7 +65,8 @@ final class OnboardingModel {
   func finish() { app.completeOnboarding() }
 }
 
-/// Indexes the newest 500 assets with a live counter, then shows what Roll found (spec §10 step 3).
+/// Indexes the newest 500 assets with a live counter, then shows what Roll found (spec §10 step 3). The on-device AI
+/// starts loading only after that, finished or failed: nothing the scan shows needs it.
 @Observable @MainActor
 final class TasteScanModel {
   enum Phase: Equatable {
@@ -122,6 +123,7 @@ final class TasteScanModel {
         try? await self.loadResults()
         self.phase = .failed
       }
+      self.app.loadModel()
     }
   }
 

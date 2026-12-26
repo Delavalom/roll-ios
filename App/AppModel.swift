@@ -188,7 +188,7 @@ final class AppModel {
     observeProgress()
     setup.observe()
     Task { try? await ensurePresetSwipefiles() }
-    if onboardingComplete || access.canRead { loadModel() }
+    loadModelUnlessScanIsFirst()
     if onboardingComplete { bumpLibrary() }
     if onboardingComplete && access.canRead {
       startIndexing()
@@ -204,7 +204,7 @@ final class AppModel {
   func requestAccess() async {
     access = await environment.access.request()
     if access.canRead {
-      loadModel()
+      loadModelUnlessScanIsFirst()
       observeLibrary()
       holdSetupInFront()
       await reconcileSquishes()
@@ -217,11 +217,21 @@ final class AppModel {
     onboardingComplete = true
     environment.defaults.set(true, forKey: Self.onboardingKey)
     bumpLibrary()
-    if access.canRead { startIndexing() }
+    if access.canRead {
+      loadModel()  // already loading after a taste scan; this covers onboarding ending without one
+      startIndexing()
+    }
     holdSetupInFront()
   }
 
-  /// The taste scan (spec §10 step 3): syncs the library, then indexes the newest 500 assets.
+  /// During onboarding the taste scan has the iPhone to itself: its numbers come from PhotoKit and Apple's Vision, not
+  /// from the model, so the model (a download, then minutes of compiling) waits until the scan has shown them.
+  private func loadModelUnlessScanIsFirst() {
+    if onboardingComplete { loadModel() }
+  }
+
+  /// The taste scan (spec §10 step 3): syncs the library, then indexes the newest 500 assets. The caller loads the
+  /// model once the results are on screen (`TasteScanModel.start`).
   func runTasteScan() async throws {
     await cancelAfterIndexPasses()
     try await indexer.sync()
@@ -363,7 +373,7 @@ final class AppModel {
   private func accessChanged(from previous: AccessState) {
     lastFullSync = nil  // a different set of assets is visible now: the next start reads the library again
     if access.canRead, !previous.canRead {
-      loadModel()
+      loadModelUnlessScanIsFirst()
       observeLibrary()
       holdSetupInFront()
     }

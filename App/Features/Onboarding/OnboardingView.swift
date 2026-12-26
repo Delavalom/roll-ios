@@ -2,7 +2,7 @@ import Overview
 import SwiftUI
 import UIKit
 
-/// Onboarding (spec §10). The model download never blocks it: the taste scan runs on signals while it loads.
+/// Onboarding (spec §10). The model never blocks it: the taste scan runs on signals alone, and the model loads after it.
 struct OnboardingView: View {
   @State private var model: OnboardingModel
 

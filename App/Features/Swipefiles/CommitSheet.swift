@@ -1,5 +1,6 @@
 import Commit
 import SquishBridge
+import StoreKit
 import SwiftUI
 import UIKit
 
@@ -12,6 +13,7 @@ struct CommitSheet: View {
   @State private var freeHeight: CGFloat = 0
   @Environment(AppModel.self) private var app
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.requestReview) private var requestReview
   /// Called as the sheet goes away, with what was applied (nil if nothing ran).
   private var onClose: ((CommitReport?) -> Void)?
 
@@ -50,6 +52,7 @@ struct CommitSheet: View {
       }
       .safeAreaInset(edge: .bottom) { footer }
       .task { await model.load() }
+      .task(id: isFinished) { await askForRating() }
       .onDisappear {
         onClose?(model.report)
         model.closed()
@@ -82,6 +85,17 @@ struct CommitSheet: View {
       }
       .ignoresSafeArea(edges: .bottom)
     }
+  }
+
+  /// Once the done screen has had its moment (the wave runs 1.6 s), iOS's rating prompt, if `RatingAsk` allows it.
+  /// Closing the sheet first cancels this, and nothing is recorded.
+  private func askForRating() async {
+    guard case .done(let report) = model.phase else { return }
+    try? await Task.sleep(for: .seconds(2.5))
+    guard !Task.isCancelled, model.phase == .done(report), !showingPaywall,
+          RatingAsker(defaults: app.environment.defaults).shouldAsk(after: report, blockedByQuota: model.plan.blockedByQuota)
+    else { return }
+    requestReview()
   }
 
   private static func freedSpace(_ report: CommitReport) -> Bool {
