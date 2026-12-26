@@ -263,9 +263,9 @@ public struct CleanupScanner: Sendable {
 /// Swipefiles the app keeps for itself (ids starting with `__`), hidden from the swipefile list.
 public enum SystemSwipefile {
   /// Decisions queued from the Duplicates screen (spec §6).
-  public static let duplicatesId = "__duplicates__"
+  public static let duplicatesId = DuplicateQueues.duplicatesId
   /// Decisions queued from the Similar shots screen.
-  public static let similarShotsId = "__similar__"
+  public static let similarShotsId = DuplicateQueues.similarShotsId
 
   public static func isHidden(_ swipefile: SwipefileRecord) -> Bool { swipefile.id.hasPrefix("__") }
 }

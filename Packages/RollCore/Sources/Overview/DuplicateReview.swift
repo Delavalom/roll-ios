@@ -70,3 +70,9 @@ public enum DuplicateReview {
     }
   }
 }
+
+extension DuplicateGroup {
+  var queue: DuplicateQueues.Group {
+    DuplicateQueues.Group(swipefileId: DuplicateReview.swipefileId(for: kind), members: members, keeper: keeper)
+  }
+}

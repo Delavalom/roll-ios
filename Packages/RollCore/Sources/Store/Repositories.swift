@@ -68,6 +68,7 @@ public struct Repositories: Sendable {
   /// Writes the Vision signal columns for each id, in one transaction, and nothing else:
   /// `embedded`, `deleted` and the library metadata are never touched. Unknown ids are ignored.
   /// Safe to call at any cadence, and safe after `resetEmbedded()`: re-embedding never erases signals.
+  /// An edited photo's queued duplicate deletes go in the same transaction (`unqueueEditedDuplicate`).
   public func commitSignals(_ updates: [SignalFields]) async throws {
     guard !updates.isEmpty else { return }
     try await database.writer.write { db in
@@ -78,6 +79,7 @@ public struct Repositories: Sendable {
         WHERE id = :id
         """)
       for u in updates {
+        try Self.unqueueEditedDuplicate(db, id: u.id)
         try statement.execute(arguments: [
           "id": u.id, "signalsDone": u.signalsDone, "blur": u.blur, "aesthetic": u.aesthetic,
           "isUtility": u.isUtility, "sensitive": u.sensitive, "phash": u.phash.map { Int64(bitPattern: $0) },

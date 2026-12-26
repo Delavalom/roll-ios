@@ -46,16 +46,23 @@ public actor HomeScan {
   /// working, so groups made less than `regroupInterval` ago are used even if they're behind (photos that left the
   /// library or look different since are dropped either way); the scan after it finishes catches up. If grouping fails, the totals are still
   /// fresh, over the last groups, and the next scan tries again.
+  ///
+  /// When the groups do match the Store, queued duplicate deletes whose photo is in none of them any more are taken off
+  /// (`Repositories.unqueueDuplicates`). That writes decisions only, so it never leads to another grouping.
   public func scan(indexing: Bool = false) async throws -> CleanupSummary {
     let changes = try await observer()
-    let library: GroupedLibrary
+    let made: Grouped
     do {
-      library = try await groups(changes, asked: changes.generation, indexing: indexing).library
+      made = try await groups(changes, asked: changes.generation, indexing: indexing)
     } catch {
       guard let grouped else { throw error }
-      library = grouped.library
+      made = grouped
     }
-    return try await scanner.scan(library)
+    let summary = try await scanner.scan(made.library)
+    // A failed write isn't worth Home's numbers: the next scan does it.
+    _ = try? await repositories.unqueueDuplicates(notIn: summary.groups.map(\.queue), madeAt: made.generation,
+                                                  of: changes)
+    return summary
   }
 
   private func groups(_ changes: GroupingChanges, asked: UInt64, indexing: Bool) async throws -> Grouped {
