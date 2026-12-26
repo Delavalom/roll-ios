@@ -4,7 +4,7 @@ import GRDB
 public enum DuplicateQueues {
   public static let duplicatesId = "__duplicates__"
   public static let similarShotsId = "__similar__"
-  static let ids = [duplicatesId, similarShotsId]
+  public static let ids = [duplicatesId, similarShotsId]
 
   /// A group as its queue sees it.
   public struct Group: Sendable, Equatable {

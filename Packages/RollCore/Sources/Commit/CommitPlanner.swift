@@ -35,12 +35,25 @@ public struct CommitPlan: Sendable, Equatable {
   /// marks them applied, for free.
   public var stale: [DecisionKey] = []
   /// Assets whose delete was dropped because it would have deleted every shot of a protected group (the keeper of a
-  /// duplicate group, say, also swiped away in another pile). Their decisions stay queued.
+  /// duplicate group, say, also swiped away in another pile). Their decisions stay queued until the rest of the group
+  /// is deleted; then they're taken off (`lastShots`).
   public var keptLastCopies: [String] = []
+  /// The live shots of every protected group this plan deletes from.
+  public var sets: [[String]] = []
   /// Album moves of photos Roll added to that album before (`AlbumQueue.isReadd`): never blocked or charged again.
   public var readds: Set<CommitOperation> = []
 
   public init() {}
+
+  /// The shots that are the last of their group once `deleted` are gone. Nothing groups them any more, so nothing would
+  /// protect them: deletes still waiting for them, in any pile, are taken off (docs/data-rules/last-copy.md).
+  func lastShots(deleted: some Sequence<String>) -> [String] {
+    let gone = Set(deleted)
+    return sets.compactMap { set in
+      let left = set.filter { !gone.contains($0) }
+      return left.count == 1 && set.count > 1 ? left[0] : nil
+    }
+  }
 
   /// Distinct assets the plan changes: what applying it costs in free quota.
   public var itemCount: Int {
@@ -146,6 +159,9 @@ public enum CommitPlanner {
         plan.settles[op, default: []].append(key)
       }
     }
+    let going = Set(plan.deletes)
+    plan.sets = groups.filter { !going.isDisjoint(with: $0) }
+      .map { $0.filter { id in records[id].map { !$0.deleted } ?? false } }
     return plan
   }
 

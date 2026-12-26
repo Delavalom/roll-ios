@@ -3,7 +3,7 @@ import Store
 
 enum CF {
   static func asset(_ id: String, bytes: Int64 = 1_000, deleted: Bool = false, mediaType: Int = 1) -> AssetRecord {
-    AssetRecord(id: id, mediaType: mediaType, subtypes: 0, created: 0, estBytes: bytes, deleted: deleted)
+    AssetRecord(id: id, mediaType: mediaType, subtypes: 0, created: 0, estBytes: bytes, signalsDone: true, deleted: deleted)
   }
 
   static func swipefile(_ id: String, _ action: SwipefileAction = .delete, name: String = "Pile",

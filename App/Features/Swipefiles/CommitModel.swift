@@ -90,12 +90,14 @@ final class CommitModel {
       plannedFacts = try await repositories.videoProbeFacts()
       let pro = app.entitlements.isPro
       let remaining = pro ? Int.max : try await app.quota.remaining()
-      // Never delete every shot of a duplicate group (its keeper swiped away in another pile, say).
+      // Never delete every shot of a duplicate group (its keeper swiped away in another pile, say). The groups first:
+      // making them also takes copies off the queues whose set an edit broke up.
+      let groups = try await plansDeletes() ? await app.home.groupsForDelete() : []
       var keeping = Set<String>()
       for kind in [DuplicateGroup.Kind.duplicates, .similarShots] {
         keeping.formUnion(try await repositories.queued(for: DuplicateReview.swipefileId(for: kind)).map(\.assetId))
       }
-      let protected = DuplicateReview.protectedGroups(app.home.summary.groups, queued: keeping)
+      let protected = DuplicateReview.protectedGroups(groups, queued: keeping)
       let queue = try await CommitPlanner.load(swipefileIds: swipefileIds, repositories: repositories, isPro: pro,
                                                quotaRemaining: remaining, protecting: protected)
       plannedRecords = queue.records
@@ -104,6 +106,14 @@ final class CommitModel {
     } catch {
       phase = .failed("Your queue couldn't load.")
     }
+  }
+
+  /// Whether these piles have a delete waiting (an album or a squish needs no duplicate groups).
+  private func plansDeletes() async throws -> Bool {
+    for id in swipefileIds where try await app.repositories.swipefile(id: id)?.action == .delete {
+      if try await app.repositories.queued(for: id).contains(where: { $0.verdict == .action }) { return true }
+    }
+    return false
   }
 
   func apply() async {

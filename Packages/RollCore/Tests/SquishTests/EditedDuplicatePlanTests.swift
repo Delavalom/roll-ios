@@ -46,14 +46,21 @@ struct EditedDuplicatePlanTests {
     #expect(try await Self.deletes(repo, after) == rest)
   }
 
-  /// The kept shot is edited: the queued one is the last copy of the old picture. Held back only once Home has grouped
-  /// again: until then the plan still counts the edited shot as the one that stays (known gap).
+  /// The kept shot is edited: the queued one is the last copy of the old picture, so it stays, also in the moments before
+  /// Home has grouped again. Once the edit is analysed only fresh groups can tell, so the app plans with those
+  /// (`HomeModel.groupsForDelete`).
   @Test func theOnlyCopyLeftIsNotPlannedForDeletion() async throws {
     let repo = Repositories(try AppDatabase.inMemory()), home = HomeScan(repositories: repo)
     try await repo.upsertAssets([Self.shot("a", at: 1_000), Self.shot("b", at: 1_001)])
-    let group = try #require(try await home.scan().groups.first)
-    try await DuplicateReview.queue(group, keeper: "a", repositories: repo, now: 1)
+    let before = try await home.scan().groups
+    try await DuplicateReview.queue(try #require(before.first), keeper: "a", repositories: repo, now: 1)
+    #expect(try await Self.deletes(repo, before) == ["b"], "nothing edited")
     try await repo.resetForContentChange(ids: ["a"])
+    #expect(try await Self.deletes(repo, before).isEmpty, "edited, and Home hasn't grouped again")
+    #expect(try await Self.deletes(repo, []).isEmpty, "Home dropped the set, and b is still queued")
+    try await repo.commitSignals([SignalFields(id: "a", signalsDone: true, phash: ~Self.hash,
+                                               featurePrint: FeaturePrints.encode(values: [0, 0, 1]), source: .full,
+                                               previewSide: 300)])
     let after = try await home.scan().groups
     #expect(try await Self.deletes(repo, after).isEmpty)
   }

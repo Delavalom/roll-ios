@@ -104,7 +104,11 @@ extension Repositories {
   /// (keeping any earlier `deletedAt`), all in one transaction, so the queue and the asset table never
   /// disagree about what happened. Decisions may span swipefiles. Unknown keys and ids are ignored.
   /// The deleted assets are added to what Roll has cleared (`cleared()`), each at its own size or at what `saved` says.
+  ///
+  /// `takingDeletesOff`: photos that just became the last of their set. Deletes still waiting for them go, in every
+  /// swipefile; their other decisions stay.
   public func recordApplied(_ decisions: [DecisionKey], deletedAssetIds: [String], saved: [String: Int64] = [:],
+                            takingDeletesOff lastShots: [String] = [],
                             at date: Date = Date()) async throws {
     guard !decisions.isEmpty || !deletedAssetIds.isEmpty else { return }
     let now = date.timeIntervalSince1970
@@ -117,6 +121,12 @@ extension Repositories {
         _ = try AssetRecord.filter(keys: batch).updateAll(
           db, Column("deleted").set(to: true), Column("deletedAt").set(to: Column("deletedAt") ?? now))
       }
+      guard !lastShots.isEmpty else { return }
+      let off = try db.cachedStatement(sql: """
+        DELETE FROM decision WHERE assetId = ? AND applied = 0 AND verdict = 'action'
+          AND swipefileId IN (SELECT id FROM swipefile WHERE "action" = 'delete')
+        """)
+      for id in lastShots { try off.execute(arguments: [id]) }
     }
   }
 

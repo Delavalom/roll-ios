@@ -130,7 +130,7 @@ public final class PhotoKitCommitter: Sendable {
       progress?(.deleting(done: start, total: total))
       if let stop = try await change(run.report, { try await self.library.delete(chunk) }) { return stop }
       run.report.deleted += chunk
-      try await settle(&run, chunk.map { .delete($0) }, deleted: chunk)
+      try await settle(&run, chunk.map { .delete($0) }, deleted: chunk, lastShots: plan.lastShots(deleted: run.report.deleted))
     }
     if total > 0 { progress?(.deleting(done: total, total: total)) }
 
@@ -244,10 +244,11 @@ public final class PhotoKitCommitter: Sendable {
   /// Records a change that succeeded, then spends quota for the assets it changed (`charging`, all of `ops` by
   /// default) that this run hasn't charged yet.
   private func settle(_ run: inout Run, _ ops: [CommitOperation], deleted: [String], saved: [String: Int64] = [:],
-                      extra: [DecisionKey] = [], charging: [CommitOperation]? = nil) async throws {
+                      extra: [DecisionKey] = [], charging: [CommitOperation]? = nil,
+                      lastShots: [String] = []) async throws {
     let keys = extra + ops.flatMap { run.plan.settles[$0] ?? [] }
     do {
-      try await repositories.recordApplied(keys, deletedAssetIds: deleted, saved: saved)
+      try await repositories.recordApplied(keys, deletedAssetIds: deleted, saved: saved, takingDeletesOff: lastShots)
       let fresh = Set((charging ?? ops).map(\.assetId)).subtracting(run.charged)
       run.charged.formUnion(fresh)
       if !run.isPro, !fresh.isEmpty { run.report.quotaSpent += try await quota.consumeUpTo(fresh.count) }
