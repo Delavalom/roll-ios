@@ -39,6 +39,10 @@ run-device: gen
 release-check: gen
     bash scripts/check_release_no_qa.sh
 
+# Compares project.yml and docs/release/README.md with App Store Connect (needs `asc`, read-only). Exit 2: it couldn't run.
+release-records:
+    python3 scripts/check_release_records.py
+
 # Placeholder until milestone M9 (App Store Connect, RevenueCat, internal TestFlight).
 testflight:
     asc --help >/dev/null && echo "see docs/MILESTONES.md M9"

@@ -2,6 +2,9 @@
 
 Each milestone maps to a group of tasks in `docs/superpowers/plans/2026-10-22-roll.md`.
 
+These boxes track the build plan, not releases: Roll has been on the App Store since 2026-11-11 (`docs/release/README.md`).
+A box is ticked only when its "Done when" was shown to be true, so an open box here is an open check, shipped or not.
+
 - [x] **M1 Foundations (Tasks 1-3).** Scaffold, `Embedder` protocol and stub, Store (GRDB schema, repositories, VectorStore, FreeQuota).
   Done when: `just gen && just build` succeeds with an empty RootView and `swift test` passes for Embedding, Store and Entitlements.
 - [ ] **M2 Signals and library (Tasks 4-5).** Vision signals, PhotoKit access, size estimates.
