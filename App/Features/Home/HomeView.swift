@@ -96,7 +96,7 @@ private struct AskHome: View {
       .navigationDestination(for: HomeRoute.self, destination: destination)
       .task(id: app.libraryRevision) { await loadFans() }
       .task(id: app.libraryRevision) { await app.onThisDay.refresh(canRead: app.access.canRead) }
-      .task(id: app.libraryRevision) { await app.months.refresh() }
+      .onChange(of: app.libraryRevision, initial: true) { app.months.libraryChanged() }
       .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
         Task { await app.onThisDay.refresh(canRead: app.access.canRead) }
       }

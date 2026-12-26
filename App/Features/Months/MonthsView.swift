@@ -26,7 +26,9 @@ struct MonthsCard: View {
 /// Every month, newest first, by year. A tap opens its cards.
 struct MonthsView: View {
   let model: MonthsModel
+  @Environment(AppModel.self) private var app
   @Environment(\.dismiss) private var dismiss
+  @State private var committing = false
 
   var body: some View {
     ScrollView {
@@ -57,6 +59,9 @@ struct MonthsView: View {
     .navigationBarBackButtonHidden(true)
     .toolbar(.hidden, for: .tabBar)
     .task { await model.refresh() }
+    .sheet(isPresented: $committing, onDismiss: { Task { await model.refresh() } }) {
+      CommitSheet(app: app, swipefileIds: [SystemSwipefile.monthsId])
+    }
   }
 
   private var header: some View {
@@ -71,6 +76,12 @@ struct MonthsView: View {
       }
       if !model.months.isEmpty {
         RollProgressBar(value: Double(model.months.count(where: \.isDone)) / Double(model.months.count))
+      }
+      // Done months don't open, so what's still queued from them is applied from here.
+      if model.queued > 0 {
+        Button("Review & apply · \(model.queued.formatted()) \(model.queued == 1 ? "item" : "items")") { committing = true }
+          .buttonStyle(.rollSecondary)
+          .accessibilityIdentifier("months.review")
       }
     }
     .padding(.top, Roll.Space.xs)
@@ -93,7 +104,7 @@ private struct MonthRowView: View {
     } else {
       NavigationLink(value: HomeRoute.month(month)) {
         RollRow(symbol: "calendar", title: month.key.name(), detail: count,
-                trailing: month.isStarted ? "\(month.left.formatted()) left" : nil, showsChevron: true)
+                trailing: month.left < month.count ? "\(month.left.formatted()) left" : nil, showsChevron: true)
       }
       .buttonStyle(PressScale())
       .accessibilityIdentifier("months.\(month.key)")

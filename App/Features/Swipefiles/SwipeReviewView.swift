@@ -176,7 +176,7 @@ private struct SwipeStack: View {
   private var learning: String {
     if model.justUndid { return "Undone · that swipe is off the pile" }
     if let run, model.state == .ready, !model.cards.isEmpty {
-      return "\(max(model.cards.count, run.count - model.verdicts.count).formatted()) to go"
+      return "\(max(model.cards.count, run.count - model.verdicts.count - model.passedOver).formatted()) to go"
     }
     if model.looksDone { return "Looks done · finish when you’re ready" }
     let (hits, of) = model.onTarget()

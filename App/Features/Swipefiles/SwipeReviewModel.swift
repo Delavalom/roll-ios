@@ -105,7 +105,7 @@ final class SwipeReviewModel {
       return
     }
     do {
-      cards = try await deck.candidates(for: swipefile, limit: Self.batch, excluding: [])
+      cards = try await deck.candidates(for: swipefile, limit: Self.batch, excluding: skipped)
       exhausted = cards.count < Self.batch
       looksDone = try await deck.isLikelyExhausted(swipefileId: swipefile.id)
       state = .ready

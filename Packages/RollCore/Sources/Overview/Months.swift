@@ -59,12 +59,20 @@ public struct Months: Sendable {
     /// Photos and videos in the library now, decided or not.
     public var count: Int
     public var left: Int
+    /// Decided going month by month. `left` also drops for photos queued to delete in another pile.
+    public var decided: Int
 
-    public init(key: MonthKey, count: Int, left: Int) { self.key = key; self.count = count; self.left = left }
+    public init(key: MonthKey, count: Int, left: Int, decided: Int = 0) {
+      self.key = key
+      self.count = count
+      self.left = left
+      self.decided = decided
+    }
 
     public var id: MonthKey { key }
     public var isDone: Bool { left == 0 }
-    public var isStarted: Bool { left < count && left > 0 }
+    /// Begun here and not finished.
+    public var isStarted: Bool { decided > 0 && left > 0 }
   }
 
   private let repositories: Repositories
@@ -100,6 +108,7 @@ public struct Months: Sendable {
       }
       out[out.count - 1].count += 1
       if row.left { out[out.count - 1].left += 1 }
+      if row.decided { out[out.count - 1].decided += 1 }
     }
     return out
   }

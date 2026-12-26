@@ -6,6 +6,8 @@ public struct MonthRow: Sendable, Equatable {
   public var created: Double
   /// Still to go through.
   public var left: Bool
+  /// Decided in the months pile itself.
+  public var decided: Bool
 }
 
 /// One of a month's photos or videos, with what its swipe card needs.
@@ -18,11 +20,15 @@ public struct MonthAsset: Sendable, Equatable, Identifiable {
 
 /// Reads used by `Overview.Months`.
 extension Repositories {
+  private static let isDecided = """
+    EXISTS (SELECT 1 FROM decision d WHERE d.swipefileId = ?1 AND d.assetId = a.id
+            AND NOT (d.verdict = 'action' AND d.applied = 1))
+    """
+
   /// An asset is still to go through unless it was decided in the months pile (`?1`) or is queued to be deleted from any
   /// other. A delete that was applied doesn't count: the photo is back from Recently Deleted.
   private static let isLeft = """
-    NOT EXISTS (SELECT 1 FROM decision d WHERE d.swipefileId = ?1 AND d.assetId = a.id
-                AND NOT (d.verdict = 'action' AND d.applied = 1))
+    NOT \(isDecided)
     AND a.id NOT IN (SELECT q.assetId FROM decision q JOIN swipefile s ON s.id = q.swipefileId
                      WHERE q.verdict = 'action' AND q.applied = 0 AND s.action = 'delete')
     """
@@ -35,9 +41,9 @@ extension Repositories {
     try await database.writer.read { db in
       var out: [MonthRow] = []
       let rows = try Row.fetchCursor(db, sql: """
-        SELECT a.created, (\(Self.isLeft)) FROM asset a WHERE \(Self.isShown) ORDER BY a.created DESC
+        SELECT a.created, (\(Self.isLeft)), \(Self.isDecided) FROM asset a WHERE \(Self.isShown) ORDER BY a.created DESC
         """, arguments: [swipefileId])
-      while let row = try rows.next() { out.append(MonthRow(created: row[0], left: row[1])) }
+      while let row = try rows.next() { out.append(MonthRow(created: row[0], left: row[1], decided: row[2])) }
       return out
     }
   }

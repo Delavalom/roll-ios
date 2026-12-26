@@ -57,6 +57,14 @@ final class MonthsFlowTests: XCTestCase {
     XCTAssertTrue(done.label.contains("Done"), done.label)
     XCTAssertTrue(app.staticTexts["months.progress"].label.hasPrefix("1 of "))
     shot("months-list-after")
+
+    // What's queued from a done month can still be applied.
+    let review = app.buttons["months.review"]
+    XCTAssertTrue(review.waitForExistence(timeout: 10), "no way to apply what's queued")
+    XCTAssertTrue(review.label.contains("1 item"), review.label)
+    review.tap()
+    XCTAssertTrue(app.buttons["Delete 1 item"].waitForExistence(timeout: 15), "the review sheet didn't open")
+    app.buttons["Cancel"].tap()
   }
 
   @MainActor

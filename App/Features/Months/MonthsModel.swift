@@ -17,10 +17,28 @@ final class MonthsModel {
   @ObservationIgnored let repositories: Repositories
   @ObservationIgnored private var running: Task<Void, Never>?
   @ObservationIgnored private var again = false
+  @ObservationIgnored private var stale = false
+  @ObservationIgnored private var waiting: Task<Void, Never>?
+  @ObservationIgnored private var lastLoad: ContinuousClock.Instant?
 
   init(repositories: Repositories) { self.repositories = repositories }
 
   var current: Months.Month? { Months.current(months) }
+
+  /// The library changed: read it again, at most once per `HomeModel.minimumInterval`, since a first index reports a
+  /// change with every batch and each read goes through the whole library.
+  func libraryChanged() {
+    stale = true
+    guard waiting == nil else { return }
+    waiting = Task {
+      if let lastLoad {
+        let wait = HomeModel.minimumInterval - (ContinuousClock.now - lastLoad)
+        if wait > .zero { try? await Task.sleep(for: wait) }
+      }
+      waiting = nil
+      if stale { await refresh() }
+    }
+  }
 
   /// One refresh at a time; calls meanwhile fold into one more.
   func refresh() async {
@@ -38,6 +56,8 @@ final class MonthsModel {
   }
 
   private func load() async {
+    stale = false
+    defer { lastLoad = .now }
     let source = Months(repositories: repositories)
     guard let loaded = try? await source.load() else { return }
     let first = Months.current(loaded)

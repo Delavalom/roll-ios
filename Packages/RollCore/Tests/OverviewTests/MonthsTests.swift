@@ -62,7 +62,7 @@ struct MonthsTests {
     try await deck.record(swipefileId: Self.pile, assetId: "a", verdict: .keep)
     #expect(try await Months(repositories: repositories).load()[0].isDone)
     try await repositories.upsertAssets([Self.photo("new", 2025, 1, 2)])
-    #expect(try await Months(repositories: repositories).load() == [.init(key: Self.jan, count: 2, left: 1)])
+    #expect(try await Months(repositories: repositories).load() == [.init(key: Self.jan, count: 2, left: 1, decided: 1)])
   }
 
   /// Already on its way out from another pile: no second swipe. Kept in another pile says nothing about this one.
@@ -74,7 +74,10 @@ struct MonthsTests {
     try await repositories.record(DecisionRecord(swipefileId: shots, assetId: "queued", verdict: .action, decidedAt: 1))
     try await repositories.record(DecisionRecord(swipefileId: shots, assetId: "kept", verdict: .keep, decidedAt: 1))
     try await repositories.record(DecisionRecord(swipefileId: "sq", assetId: "squish", verdict: .action, decidedAt: 1))
-    #expect(try await Months(repositories: repositories).left(in: Self.dec).map(\.id) == ["squish", "kept"])
+    let source = Months(repositories: repositories)
+    #expect(try await source.left(in: Self.dec).map(\.id) == ["squish", "kept"])
+    let months = try await source.load()
+    #expect(months == [.init(key: Self.dec, count: 3, left: 2)] && !months[0].isStarted, "never opened, so not started")
   }
 
   @Test func aPhotoTakenBackFromRecentlyDeletedIsShownAgain() async throws {
@@ -88,9 +91,12 @@ struct MonthsTests {
   }
 
   @Test func offersAStartedMonthThenTheNextOlderOne() {
-    func month(_ y: Int, _ m: Int, _ count: Int, _ left: Int) -> Months.Month { .init(key: MonthKey(year: y, month: m), count: count, left: left) }
-    let months = [month(2026, 12, 5, 5), month(2026, 11, 5, 0), month(2026, 10, 5, 2), month(2026, 9, 5, 5)]
+    func month(_ y: Int, _ m: Int, _ count: Int, _ left: Int, decided: Int = 0) -> Months.Month {
+      .init(key: MonthKey(year: y, month: m), count: count, left: left, decided: decided)
+    }
+    let months = [month(2026, 12, 5, 5), month(2026, 11, 5, 0), month(2026, 10, 5, 2, decided: 3), month(2026, 9, 5, 5)]
     #expect(Months.current(months)?.key.month == 10)
+    #expect(Months.current([month(2026, 12, 5, 5), month(2019, 3, 5, 4)])?.key.month == 12, "one queued in another pile")
     #expect(Months.next(after: Self.dec, in: months)?.key.month == 10)
     #expect(Months.next(after: MonthKey(year: 2026, month: 9), in: months)?.key.month == 12, "wraps to the newest")
     #expect(Months.current([month(2026, 11, 5, 0)]) == nil && Months.next(after: Self.dec, in: [month(2026, 12, 5, 5)]) == nil)
