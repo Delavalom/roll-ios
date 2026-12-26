@@ -41,6 +41,12 @@ public struct CategoryTotal: Sendable, Equatable {
     self.count = count; self.bytes = bytes; self.onDeviceBytes = onDeviceBytes; self.inCloudBytes = inCloudBytes
   }
 
+  /// What Roll has cleared so far.
+  public init(_ cleared: ClearedCount) {
+    self.init(count: cleared.items, bytes: cleared.onDevice + cleared.inCloud + cleared.unchecked,
+              onDeviceBytes: cleared.onDevice, inCloudBytes: cleared.inCloud)
+  }
+
   /// One size per item, with where its original is.
   public init(sizes: [(locality: AssetLocality, bytes: Int64)]) {
     self = .zero

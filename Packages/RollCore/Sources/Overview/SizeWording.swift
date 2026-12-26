@@ -47,6 +47,14 @@ public enum SizeWording {
     }
   }
 
+  /// Everything cleared with Roll, in one line for Home, with the part that wasn't on this iPhone as `note`. nil until
+  /// something was.
+  public static func clearedSoFar(_ total: CategoryTotal) -> (title: String, note: String?)? {
+    guard total.count > 0 else { return nil }
+    let (title, note) = cleared(total)
+    return (title + " so far", note)
+  }
+
   private static func onDevice(_ total: CategoryTotal) -> String {
     "about \(glued(short(total.onDeviceBytes))) on this iPhone"
   }

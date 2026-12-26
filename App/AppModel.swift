@@ -101,6 +101,8 @@ final class AppModel {
   let living: LivingAlbumsModel
   /// "On this day": today's photos from earlier years, the streak and the widget.
   let onThisDay: OnThisDayModel
+  /// "Month by month": the library as small piles that end.
+  let months: MonthsModel
   /// The widget was tapped: Home opens "On this day" and clears it.
   var opensOnThisDay = false
   /// Runs the opt-in iCloud upgrade only while Wi-Fi and charging hold (live builds).
@@ -143,11 +145,12 @@ final class AppModel {
     tagIndexer = TagIndexer(library: environment.library, classifier: SceneClassifier(), repo: repositories)
     entitlements = Entitlements()
     sampler = DeviceSampler()
-    home = HomeModel(scan: homeScan)
+    home = HomeModel(scan: homeScan, repositories: repositories)
     living = LivingAlbumsModel(repositories: repositories)
     thumbnails = environment.thumbnails
     onThisDay = OnThisDayModel(repositories: repositories, defaults: environment.defaults,
                                thumbnails: environment.thumbnails, hasWidget: environment.isLive)
+    months = MonthsModel(repositories: repositories)
     skipsPaywall = environment.skipsPaywall
     access = environment.access.current()
     onboardingComplete = environment.defaults.bool(forKey: Self.onboardingKey)

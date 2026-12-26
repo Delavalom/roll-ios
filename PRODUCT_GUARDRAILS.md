@@ -59,6 +59,11 @@ a feed or a backup service.
   only what's on this iPhone; originals in iCloud and ones not checked yet are named apart, and "in iCloud" is said
   only of originals that were checked. The paywall repeats the taste scan's or Home's own number, never a new one.
   [ADR-0002, docs/data-rules/home-card-sizes.md, Overview/SizeWording.swift, TasteScanModel, Overview/PaywallPitch.swift]
+- **Show one total of what was cleared**, on Home: deletes at their estimated size and squishes at what they saved,
+  added only after a change succeeds, with the part that wasn't known to be on this iPhone named apart. Cleanups
+  from before the total existed aren't in it. [Store/Repositories+Cleared.swift, `SizeWording.clearedSoFar`]
+- **Month by month** goes through the whole library in piles that end. A month is done once each photo was decided, and
+  stays done; nothing expires, and what's queued survives closing the app. [Overview/Months.swift, Features/Months]
 - **Charge once.** Roll Pro is a one-time purchase: pay once, keep it, restore it with the same Apple Account. No
   subscription, nothing renews. [founder decision 2026-11-10; the one-time paywall change]
 

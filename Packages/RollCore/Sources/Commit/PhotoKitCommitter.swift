@@ -224,7 +224,8 @@ public final class PhotoKitCommitter: Sendable {
     run.report.squishSkipped = result.skipped
     run.report.squishUnregistered = result.unregistered
     let ids = result.deleted.map(\.assetID)
-    try await settle(&run, ids.map { .squish($0) }, deleted: ids)
+    let saved = Dictionary(result.deleted.map { ($0.assetID, $0.estimatedSavings) }, uniquingKeysWith: { a, _ in a })
+    try await settle(&run, ids.map { .squish($0) }, deleted: ids, saved: saved)
     return .applied(run.report)
   }
 
@@ -242,11 +243,11 @@ public final class PhotoKitCommitter: Sendable {
 
   /// Records a change that succeeded, then spends quota for the assets it changed (`charging`, all of `ops` by
   /// default) that this run hasn't charged yet.
-  private func settle(_ run: inout Run, _ ops: [CommitOperation], deleted: [String], extra: [DecisionKey] = [],
-                      charging: [CommitOperation]? = nil) async throws {
+  private func settle(_ run: inout Run, _ ops: [CommitOperation], deleted: [String], saved: [String: Int64] = [:],
+                      extra: [DecisionKey] = [], charging: [CommitOperation]? = nil) async throws {
     let keys = extra + ops.flatMap { run.plan.settles[$0] ?? [] }
     do {
-      try await repositories.recordApplied(keys, deletedAssetIds: deleted)
+      try await repositories.recordApplied(keys, deletedAssetIds: deleted, saved: saved)
       let fresh = Set((charging ?? ops).map(\.assetId)).subtracting(run.charged)
       run.charged.formUnion(fresh)
       if !run.isPro, !fresh.isEmpty { run.report.quotaSpent += try await quota.consumeUpTo(fresh.count) }
