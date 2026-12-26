@@ -74,15 +74,33 @@ struct PurchaseKeyTests {
 
   /// The choice above only helps if the app uses it: RevenueCat is configured in one place, with the key it chose.
   @Test func theAppConfiguresRevenueCatOnlyWithTheChosenKey() throws {
-    let app = URL(filePath: #filePath).appending(path: "../../../../../App").standardizedFileURL
-    let files = try #require(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil))
-      .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
-    let code = try files.map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
+    let code = try Self.swiftFiles(in: "App").map(\.code).joined(separator: "\n")
     func count(_ needle: String) -> Int { code.components(separatedBy: needle).count - 1 }
     #expect(count("Purchases.configure(") == 1)
     #expect(count("entitlements.configure(apiKey: Entitlements.apiKeyFromInfoPlist())") == 1)
     #expect(count("ntitlements.configure(") == 1)
     #expect(count("PurchaseKey.choose(") == 1)
     #expect(count("\"RCPublicKey\"") == 1)
+  }
+
+  /// On an iPhone only the launch arguments tell a UI test from a person, so every test launch has to carry one.
+  @Test(arguments: ["UITests", "scripts/demo"]) func everyUITestLaunchSaysItIsATest(_ folder: String) throws {
+    var launches = 0
+    for file in try Self.swiftFiles(in: folder) {
+      for app in file.code.components(separatedBy: "= XCUIApplication()").dropFirst() {
+        launches += 1
+        let setUp = app.components(separatedBy: ".launch()")[0]
+        #expect(setUp.contains("\"-UITest") || setUp.contains("\"-QA"), "\(file.name): \(setUp.prefix(200))")
+      }
+    }
+    #expect(launches > 0)
+  }
+
+  /// The Swift files of a folder at the repo root.
+  static func swiftFiles(in folder: String) throws -> [(name: String, code: String)] {
+    let root = URL(filePath: #filePath).appending(path: "../../../../../\(folder)").standardizedFileURL
+    return try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
+      .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+      .map { ($0.lastPathComponent, try String(contentsOf: $0, encoding: .utf8)) }
   }
 }

@@ -11,8 +11,8 @@ Guard: `Packages/RollCore/Tests/EntitlementsTests/PurchaseKeyTests.swift` (the c
 | Any simulator, any Xcode preview | none (free tier only) | no |
 | `-UITest…` or `-QA…` launch, iPhone too | none | no |
 | `-RCTestStore` launch (DEBUG only) | Test Store | yes, one per fresh install |
-| Plain DEBUG run on an iPhone | production | only on an iPhone that never had Roll |
-| TestFlight | production | yes, one per tester |
+| Plain DEBUG run on an iPhone | production | yes, one per fresh install (none when it updates the Roll already there) |
+| TestFlight | production | yes, the same way |
 | App Store | production | yes |
 
 - **The Test Store isn't separate.** It's an app inside Roll's RevenueCat project, so its customers are in the same

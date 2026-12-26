@@ -6,8 +6,8 @@ struct RootView: View {
   @Environment(\.scenePhase) private var scenePhase
   @State private var showingPaywall = RootView.opensPaywall
 
-  /// DEBUG: `-UITestOpen paywall` presents the paywall on launch, over whatever is underneath (screenshots, the
-  /// App Store review screenshot, StoreKit testing with Roll.storekit). Release builds ignore it.
+  /// DEBUG: `-UITestOpen paywall` presents the paywall on launch, over whatever is underneath. It gets no
+  /// RevenueCat key: add `-UITestLocalPlan` for a price (screenshots) or `-RCTestStore` to buy. Release ignores it.
   private static var opensPaywall: Bool {
     #if DEBUG
     let arguments = ProcessInfo.processInfo.arguments
