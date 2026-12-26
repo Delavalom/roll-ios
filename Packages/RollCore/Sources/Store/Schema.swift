@@ -205,7 +205,7 @@ public enum Schema {
     // v13: `asset.edited`, the library's edit date (`PHAsset.adjustmentTimestamp`: moved by an edit or a revert, not by a
     // favourite or an album). Library-owned; 0 = never edited, NULL = not read yet (rows from before v13). Adding the
     // column rewrites nothing: the next full sync fills it in and counts those rows as analysed as of their `modified`
-    // (`Repositories.ContentState`), so the upgrade reindexes nothing.
+    // (`Repositories.ContentState`), except photos edited after their words or labels were read.
     migrator.registerMigration("v13") { db in
       try db.execute(sql: "ALTER TABLE asset ADD COLUMN edited REAL")
     }

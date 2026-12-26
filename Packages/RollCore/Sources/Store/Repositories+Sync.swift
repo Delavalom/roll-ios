@@ -10,18 +10,23 @@ extension Repositories {
     var pixelH: Int?
     var modified: Double?
     var edited: Double?
+    /// When Roll first read the photo's words or labels, for rows without an edit date only (`edited` nil).
+    var firstRead: Double?
 
     /// Whether the pixels changed between this state and `new`: another edit date (an edit, a new edit of an edited
     /// photo, a revert) or another pixel size. `modified` alone says nothing: a favourite or an iCloud pass over the
     /// library moves it too.
     ///
-    /// A row from before v13 doesn't know its edit date and counts as analysed as of its `modified`, so only an edit
-    /// later than that is one.
+    /// A row from before v13 doesn't know its edit date. Edited after its words or labels were read, those (and the
+    /// analysis, which came before them) are the old picture's: that repairs edits an earlier version missed. Otherwise
+    /// it counts as analysed as of its `modified`, so only an edit later than that is one. Either way the date is
+    /// stored now, so this is decided once.
     func isEdited(in new: AssetRecord) -> Bool {
       if let pixelW, let pixelH, let newW = new.pixelW, let newH = new.pixelH, min(pixelW, pixelH, newW, newH) > 0,
          pixelW != newW || pixelH != newH { return true }
       guard let now = new.edited else { return false }
       if let edited { return now != edited }
+      if let firstRead, now > firstRead { return true }
       guard let modified else { return false }
       return new.modified != modified && now > modified
     }
@@ -69,12 +74,16 @@ extension Repositories {
 
   private static func contentStates(_ db: Database, ids: [String]) throws -> [String: ContentState] {
     let marks = ids.map { _ in "?" }.joined(separator: ",")
-    let rows = try Row.fetchCursor(db, sql: "SELECT id, pixelW, pixelH, modified, edited FROM asset WHERE id IN (\(marks))",
-                                   arguments: StatementArguments(ids))
+    let rows = try Row.fetchCursor(db, sql: """
+      SELECT id, pixelW, pixelH, modified, edited, CASE WHEN edited IS NULL THEN (
+        SELECT MIN(readAt) FROM (SELECT readAt FROM assetTagRead WHERE assetId = asset.id
+                                 UNION ALL SELECT readAt FROM assetText WHERE assetId = asset.id)) END AS firstRead
+      FROM asset WHERE id IN (\(marks))
+      """, arguments: StatementArguments(ids))
     var states: [String: ContentState] = [:]
     while let row = try rows.next() {
       states[row["id"]] = ContentState(pixelW: row["pixelW"], pixelH: row["pixelH"], modified: row["modified"],
-                                       edited: row["edited"])
+                                       edited: row["edited"], firstRead: row["firstRead"])
     }
     return states
   }

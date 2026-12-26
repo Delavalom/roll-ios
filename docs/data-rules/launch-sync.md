@@ -4,4 +4,6 @@
 
 **Why:** without it, a photo edited while Roll was closed kept the old picture's search, text, tags and signals for good, and every cold launch rewrote the whole library and marked the search rows stale.
 
-**Guard tests:** `LaunchSyncTests` and `LaunchSyncRaceTests` (IndexerTests), and `LibraryUpsertTests` (StoreTests).
+**Rows from before v13:** they have no stored edit date. The first sync that learns it resets the photo if it was edited after Roll first read its words or labels, once; otherwise the row counts as analysed as of its `modified`.
+
+**Guard tests:** `LaunchSyncTests`, `LaunchSyncRaceTests` and `PastEditRepairTests` (IndexerTests), and `LibraryUpsertTests` (StoreTests).
