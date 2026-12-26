@@ -1,5 +1,6 @@
 import Commit
 import SquishBridge
+import StoreKit
 import SwiftUI
 import UIKit
 
@@ -8,10 +9,14 @@ import UIKit
 struct CommitSheet: View {
   @State private var model: CommitModel
   @State private var showingPaywall = false
+  /// A run in this sheet was declined or stopped. A retry starts a fresh report without what went wrong before it, so
+  /// this remembers: no rating prompt then.
+  @State private var hadTrouble = false
   /// The empty height under the content, where the done screen's wave may draw.
   @State private var freeHeight: CGFloat = 0
   @Environment(AppModel.self) private var app
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.requestReview) private var requestReview
   /// Called as the sheet goes away, with what was applied (nil if nothing ran).
   private var onClose: ((CommitReport?) -> Void)?
 
@@ -50,6 +55,13 @@ struct CommitSheet: View {
       }
       .safeAreaInset(edge: .bottom) { footer }
       .task { await model.load() }
+      .task(id: isFinished) { await askForRating() }
+      .onChange(of: model.phase) { _, phase in
+        switch phase {
+        case .cancelled, .stopped, .failed: hadTrouble = true
+        default: break
+        }
+      }
       .onDisappear {
         onClose?(model.report)
         model.closed()
@@ -82,6 +94,17 @@ struct CommitSheet: View {
       }
       .ignoresSafeArea(edges: .bottom)
     }
+  }
+
+  /// Once the done screen has had its moment (the wave runs 1.6 s), iOS's rating prompt, if `RatingAsk` allows it.
+  /// Closing the sheet first cancels this, and nothing is recorded.
+  private func askForRating() async {
+    guard case .done(let report) = model.phase, !hadTrouble else { return }
+    try? await Task.sleep(for: .seconds(2.5))
+    guard !Task.isCancelled, model.phase == .done(report), !showingPaywall,
+          RatingAsker(defaults: app.environment.defaults).shouldAsk(after: report, blockedByQuota: model.plan.blockedByQuota)
+    else { return }
+    requestReview()
   }
 
   private static func freedSpace(_ report: CommitReport) -> Bool {

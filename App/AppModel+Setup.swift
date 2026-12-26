@@ -49,7 +49,7 @@ extension AppModel {
   /// The foreground runner: holds setup while Roll is on screen, once the person is past onboarding (or started setup
   /// in it) and Photos can be read.
   func holdSetupInFront() {
-    guard onboardingComplete || setup.started, access.canRead else { return }
+    guard onboardingComplete || setup.started, !scanComesFirst, access.canRead else { return }
     setup.holdInFront()
   }
 
