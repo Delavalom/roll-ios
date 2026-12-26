@@ -19,20 +19,23 @@ final class Entitlements {
   @ObservationIgnored private var packages: [String: Package] = [:]
   @ObservationIgnored private var updates: Task<Void, Never>?
 
-  /// The public SDK key from Info.plist, or nil when Team.xcconfig left it empty. DEBUG builds launched with
-  /// `-RCTestStore` use the RevenueCat Test Store key instead (and stay free-tier only if it's empty, never falling
-  /// back to the real key).
+  /// The key this run gets from Info.plist, or nil for free tier only: `PurchaseKey` keeps test runs (simulators,
+  /// previews, `-UITest…` and `-QA…` launches) away from the production key.
   static func apiKeyFromInfoPlist(_ bundle: Bundle = .main,
-                                  arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
-    var infoKey = apiKeyInfoKey
-    #if DEBUG
-    if arguments.contains("-RCTestStore") { infoKey = testStoreKeyInfoKey }
+                                  processInfo: ProcessInfo = .processInfo) -> String? {
+    #if targetEnvironment(simulator)
+    let isSimulator = true
+    #else
+    let isSimulator = false
     #endif
-    guard let key = (bundle.object(forInfoDictionaryKey: infoKey) as? String)?
-      .trimmingCharacters(in: .whitespacesAndNewlines),
-      !key.isEmpty, !key.hasPrefix("$(")
-    else { return nil }
-    return key
+    #if DEBUG
+    let isPreview = processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
+    #else
+    let isPreview = false
+    #endif
+    return PurchaseKey.choose(arguments: processInfo.arguments, isSimulator: isSimulator, isPreview: isPreview,
+                              publicKey: bundle.object(forInfoDictionaryKey: apiKeyInfoKey) as? String,
+                              testStoreKey: bundle.object(forInfoDictionaryKey: testStoreKeyInfoKey) as? String)
   }
 
   /// Configures RevenueCat once and follows customer info from then on. An empty key leaves the app free-tier only.
@@ -95,6 +98,12 @@ extension Entitlements: ProStatus {}
 
 extension Entitlements: PurchaseProvider {
   func paywallPlan() async throws -> PaywallPlan? {
+    #if DEBUG
+    // The paywall with the preview's price, for UI tests and screenshots: no RevenueCat, so nothing to buy.
+    if !isConfigured, ProcessInfo.processInfo.arguments.contains("-UITestLocalPlan") {
+      return try await MockPurchaseProvider().paywallPlan()
+    }
+    #endif
     packages = [:]
     guard let package = try await lifetimePackage() else { return nil }
     packages[package.identifier] = package
