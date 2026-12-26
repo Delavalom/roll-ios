@@ -90,6 +90,7 @@ struct EditedPhotoGroupingTests {
     let behind = try await home.scan()
     #expect(behind.library.count == 2 && behind.groups.map(\.members) == [["a", "b"]])
     #expect(await home.groupings == 1)
+    await #expect(throws: Boom.self, "a delete is never planned with the last groups") { try await home.scan(strict: true) }
     state.failing.withLock { $0 = false }
     _ = try await home.scan()
     #expect(await home.groupings == 2)

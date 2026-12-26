@@ -49,13 +49,15 @@ public actor HomeScan {
   ///
   /// When the groups do match the Store, queued duplicate deletes whose photo is in none of them any more are taken off
   /// (`Repositories.unqueueDuplicates`). That writes decisions only, so it never leads to another grouping.
-  public func scan(indexing: Bool = false) async throws -> CleanupSummary {
+  ///
+  /// `strict`, for planning a delete: throws if the groups can't be made, never uses the last ones.
+  public func scan(indexing: Bool = false, strict: Bool = false) async throws -> CleanupSummary {
     let changes = try await observer()
     let made: Grouped
     do {
       made = try await groups(changes, asked: changes.generation, indexing: indexing)
     } catch {
-      guard let grouped else { throw error }
+      guard !strict, let grouped else { throw error }
       made = grouped
     }
     let summary = try await scanner.scan(made.library)
