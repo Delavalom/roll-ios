@@ -85,6 +85,7 @@ public struct IndexReport: Sendable, Equatable {
 
 public struct SyncReport: Sendable, Equatable {
   public var inserted: Int
+  /// Known rows the library still reports, whether or not anything about them changed (only those that did are written).
   public var updated: Int
   public var deleted: Int
 
@@ -144,12 +145,15 @@ public actor Indexer {
 
   var signalBuffer: [SignalFields] = []
   var failureBuffer: [String] = []
+  var edits = EditClock()
   var vectorBuffer: VectorBatch?
   var lastWrite: Task<Void, Error>?
   var lastSave: ContinuousClock.Instant?
 
   // Serialised operations.
   var libraryChain: Task<SyncReport, Error>?
+  /// When photos gone for good were last forgotten in this process (`forgetGonePhotos`).
+  var lastForget: ContinuousClock.Instant?
   var swapChain: Task<Void, Error>?
 
   // Runs.

@@ -61,6 +61,14 @@ extension Repositories {
     }
   }
 
+  /// What was kept in a swipefile ("keep" decisions).
+  public func keptIDs(swipefileId: String) async throws -> Set<String> {
+    try await database.writer.read { db in
+      try String.fetchSet(db, sql: "SELECT assetId FROM decision WHERE swipefileId = ? AND verdict = ?",
+                          arguments: [swipefileId, Verdict.keep.rawValue])
+    }
+  }
+
   /// Stores the decision, replacing any earlier one for the same (swipefile, asset).
   public func record(_ decision: DecisionRecord) async throws {
     try await database.writer.write { db in try decision.save(db) }
@@ -79,11 +87,14 @@ extension Repositories {
       .deleteAll(db) > 0
   }
 
-  /// Decisions waiting to be applied: not applied yet and not "keep".
+  /// Decisions waiting to be applied: not applied yet and not "keep". The two duplicate queues leave out a photo edited
+  /// since it was queued: it may be no copy of anything now.
   public func queued(for swipefileId: String) async throws -> [DecisionRecord] {
-    try await database.writer.read { db in
+    let duplicates = DuplicateQueues.ids.contains(swipefileId)
+    return try await database.writer.read { db in
       try DecisionRecord
         .filter(Column("swipefileId") == swipefileId && Column("applied") == false && Column("verdict") != Verdict.keep.rawValue)
+        .filter(sql: duplicates ? Self.notEditedSinceQueued : "1")
         .order(Column("decidedAt"), Column("assetId"))
         .fetchAll(db)
     }

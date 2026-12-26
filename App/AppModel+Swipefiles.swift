@@ -84,10 +84,12 @@ extension AppModel {
       return
     }
     openSquishesNeedingFullAccess = 0
+    let hadOpen = (try? await repositories.openJournalAssetIDs().isEmpty) != true
     if let found = try? await makeSquishRunner().reconcile() {
       squishRecovery = found
       if found.pending.isEmpty { squishRecoveryBlockedByQuota = 0 }
     }
+    if hadOpen { bumpLibrary() }  // settling a row can change which copies are Roll's: groups and savings leave them out
   }
 
   /// Deletes the originals of verified copies left from an interrupted squish (one system prompt), settling any

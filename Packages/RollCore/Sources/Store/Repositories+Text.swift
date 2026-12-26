@@ -14,13 +14,15 @@ extension Repositories {
 
   /// Stores the words read from each image (replacing earlier ones), in one transaction. Only the text tables change.
   /// Ids that are unknown or marked deleted are skipped: an asset deleted while it was being read keeps no text.
+  /// So are ids that aren't analysed: the pass reads only analysed images, so this one was edited (and reset) meanwhile,
+  /// and these are the old picture's words. It is read again once analysed.
   public func commitText(_ items: [TextFields]) async throws {
     guard !items.isEmpty else { return }
     let now = Date().timeIntervalSince1970
     try await database.writer.write { db in
       let statement = try db.cachedStatement(sql: """
         INSERT INTO assetText (assetId, text, terms, revision, side, readAt)
-        SELECT :id, :text, :terms, :revision, :side, :readAt WHERE EXISTS (SELECT 1 FROM asset WHERE id = :id AND deleted = 0)
+        SELECT :id, :text, :terms, :revision, :side, :readAt WHERE EXISTS (SELECT 1 FROM asset WHERE id = :id AND deleted = 0 AND signalsDone = 1)
         ON CONFLICT(assetId) DO UPDATE SET text = excluded.text, terms = excluded.terms, revision = excluded.revision,
           side = excluded.side, readAt = excluded.readAt
         """)

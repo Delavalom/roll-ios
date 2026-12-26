@@ -58,7 +58,7 @@ struct TextTests {
   @Test func commitTextReplacesEarlierWordsAndSkipsUnknownOrDeletedAssets() async throws {
     var gone = Fixtures.asset("gone")
     gone.deleted = true
-    let repo = try await repo([Fixtures.asset("a"), gone])
+    let repo = try await repo(Fixtures.analysed("a") + [gone])
     try await repo.commitText([text("a", "old words")])
     try await repo.commitText([text("a", "new words"), text("nobody", "ghost"), text("gone", "ghost")])
     #expect(try await repo.keywordCoverage(terms: ["old"]) == [:])
@@ -71,7 +71,7 @@ struct TextTests {
   // MARK: keywordCoverage
 
   @Test func coverageIsTheShareOfTermsFoundPerAsset() async throws {
-    let repo = try await repo([Fixtures.asset("a"), Fixtures.asset("b"), Fixtures.asset("c")])
+    let repo = try await repo(Fixtures.analysed("a", "b", "c"))
     try await repo.commitText([text("a", "UBER receipt Total 12.50"), text("b", "Receipt from Lyft"),
                                text("c", "nothing here")])
     let coverage = try await repo.keywordCoverage(terms: ["uber", "receipt"])
@@ -82,7 +82,7 @@ struct TextTests {
   }
 
   @Test func coverageFoldsCaseAndDiacriticsAndStems() async throws {
-    let repo = try await repo([Fixtures.asset("a"), Fixtures.asset("b")])
+    let repo = try await repo(Fixtures.analysed("a", "b"))
     try await repo.commitText([text("a", "Café Ñandú"), text("b", "Two RECEIPTS were printed")])
     #expect(try await repo.keywordCoverage(terms: ["cafe", "nandu"]) == ["a": 1])
     #expect(try await repo.keywordCoverage(terms: ["Café"]) == ["a": 1], "terms are normalised defensively")
@@ -91,7 +91,7 @@ struct TextTests {
   }
 
   @Test func aTermOfThreeOrMoreCharactersInNoTextMatchesAsAPrefix() async throws {
-    let repo = try await repo([Fixtures.asset("a"), Fixtures.asset("b"), Fixtures.asset("c")])
+    let repo = try await repo(Fixtures.analysed("a", "b", "c"))
     try await repo.commitText([text("a", "Grokipedia @delavalom"), text("b", "my cat"), text("c", "category page")])
     #expect(try await repo.keywordCoverage(terms: ["grok"]) == ["a": 1], "not indexed whole: prefix")
     #expect(try await repo.keywordCoverage(terms: ["delaval"]) == ["a": 1])
@@ -100,7 +100,7 @@ struct TextTests {
   }
 
   @Test func coverageCountsLiveAssetsOnly() async throws {
-    let repo = try await repo([Fixtures.asset("a"), Fixtures.asset("b")])
+    let repo = try await repo(Fixtures.analysed("a", "b"))
     try await repo.commitText([text("a", "boarding pass"), text("b", "boarding pass")])
     try await repo.markDeleted(["b"])
     #expect(try await repo.keywordCoverage(terms: ["boarding"]) == ["a": 1])
@@ -108,7 +108,7 @@ struct TextTests {
 
   @Test func coverageKeepsTheBestMatchesPerTermUpToTheLimit() async throws {
     let ids = (0..<5).map { "a\($0)" }
-    let repo = try await repo(ids.map { Fixtures.asset($0) })
+    let repo = try await repo(ids.map { Fixtures.asset($0, signalsDone: true) })
     // More occurrences rank higher (bm25), so a3 and a4 are the best two.
     try await repo.commitText(ids.enumerated().map { i, id in
       text(id, "total " + (i >= 3 ? "total total" : "words in a longer receipt line") )
@@ -122,8 +122,7 @@ struct TextTests {
   // MARK: cleanup
 
   @Test func deletedAndEditedAssetsDropTheirText() async throws {
-    let repo = try await repo([Fixtures.asset("a"), Fixtures.asset("b", signalsDone: true), Fixtures.asset("c"),
-                               Fixtures.asset("d")])
+    let repo = try await repo(Fixtures.analysed("a", "b", "c", "d"))
     try await repo.commitText(["a", "b", "c", "d"].map { text($0, "hello") })
     try await repo.markDeleted(["a"])
     try await repo.resetForContentChange(ids: ["b"])
@@ -142,7 +141,7 @@ struct TextTests {
   }
 
   @Test func resyncingALiveAssetKeepsItsText() async throws {
-    let repo = try await repo([Fixtures.asset("a", signalsDone: true)])
+    let repo = try await repo(Fixtures.analysed("a"))
     try await repo.commitText([text("a", "hello")])
     try await repo.upsertAssets([Fixtures.asset("a")])
     try await repo.commitSignals([SignalFields(id: "a", signalsDone: true, isUtility: true)])

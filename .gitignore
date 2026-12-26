@@ -13,3 +13,4 @@ Team.xcconfig
 
 .DS_Store
 xcuserdata/
+__pycache__/

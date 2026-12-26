@@ -7,11 +7,12 @@ import GRDB
 extension Repositories {
   /// Stores what the pass read for each photo (replacing earlier labels), in one transaction. Only the tag tables
   /// change. Ids that are unknown or marked deleted are skipped: a photo deleted while it was read keeps no tags.
+  /// So are ids that aren't analysed: edited (and reset) while they were read, so these are the old picture's labels.
   public func commitTags(_ items: [TagFields]) async throws {
     guard !items.isEmpty else { return }
     let now = Date().timeIntervalSince1970
     try await database.writer.write { db in
-      let live = try db.cachedStatement(sql: "SELECT 1 FROM asset WHERE id = ? AND deleted = 0")
+      let live = try db.cachedStatement(sql: "SELECT 1 FROM asset WHERE id = ? AND deleted = 0 AND signalsDone = 1")
       let read = try db.cachedStatement(sql: """
         INSERT INTO assetTagRead (assetId, revision, side, readAt) VALUES (?, ?, ?, ?)
         ON CONFLICT(assetId) DO UPDATE SET revision = excluded.revision, side = excluded.side, readAt = excluded.readAt

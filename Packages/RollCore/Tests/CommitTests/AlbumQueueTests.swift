@@ -37,12 +37,13 @@ struct AlbumQueueTests {
     #expect(p.deletes.isEmpty && p.squishes.isEmpty)
   }
 
-  @Test func replacingDropsDeselectedAndSkipsPhotosAlreadyAdded() async throws {
+  @Test func replacingDropsDeselectedAndQueuesPhotosAlreadyAddedAgain() async throws {
     try await repo.upsertAssets(["a", "b", "c"].map { CF.asset($0) })
     let id = try await AlbumQueue.replace(album: "Trip", with: ["a", "b"], repositories: repo)
     try await repo.markApplied(swipefileId: id, assetIds: ["a"])
     try await AlbumQueue.replace(album: "Trip", with: ["a", "c"], repositories: repo)
-    #expect(try await repo.queued(for: id).map(\.assetId) == ["c"], "b deselected, a already in the album")
+    #expect(try await repo.queued(for: id).map(\.assetId) == ["a", "c"],
+            "b deselected; a was added once, but only Photos knows whether it's still in the album")
   }
 
   @Test func passedPhotosCountAsDecided() async throws {

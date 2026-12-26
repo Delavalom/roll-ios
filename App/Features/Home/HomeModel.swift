@@ -6,32 +6,29 @@ import Store
 
 /// Home's numbers: the cleanup summary, recomputed when the library changes (an index batch landed, a sync or a
 /// commit finished; `AppModel.bumpLibrary`). Scans run one at a time and at most once per `minimumInterval`; changes
-/// that arrive meanwhile fold into the next scan. The totals read the slim rows; duplicate groups (every feature
-/// print) are rebuilt only when indexing isn't running, or every `regroupInterval` while it is, and reused between.
+/// that arrive meanwhile fold into the next scan. The totals read the slim rows; `HomeScan` (RollCore) keeps the
+/// duplicate groups and makes them again only when something they're made from changed.
 @Observable @MainActor
 final class HomeModel {
   static let minimumInterval: Duration = .seconds(5)
-  static let regroupInterval: Duration = .seconds(45)
 
   private(set) var summary = CleanupSummary()
   private(set) var hasLoaded = false
   /// The device's storage, read with each scan: Home never shows more than the space in use.
   private(set) var storage: StorageSnapshot?
 
-  @ObservationIgnored private let scanner: CleanupScanner
+  @ObservationIgnored private let scan: HomeScan
   @ObservationIgnored private var task: Task<Void, Never>?
   @ObservationIgnored private var dirty = false
   @ObservationIgnored private var lastScan: ContinuousClock.Instant?
-  @ObservationIgnored private var groups: [[String]]?
-  @ObservationIgnored private var lastGrouping: ContinuousClock.Instant?
   @ObservationIgnored private var indexing = false
 
-  init(repositories: Repositories) {
-    scanner = CleanupScanner(repositories: repositories)
+  init(scan: HomeScan) {
+    self.scan = scan
   }
 
-  /// - Parameter indexing: whether the Indexer is still working (groups are then rebuilt at most every
-  ///   `regroupInterval`; the change that ends a run always regroups).
+  /// - Parameter indexing: whether the Indexer is still working (changed groups are then made again at most every
+  ///   `HomeScan.regroupInterval`; the change that ends a run catches up).
   func libraryChanged(indexing: Bool = false) {
     self.indexing = indexing
     dirty = true
@@ -43,14 +40,7 @@ final class HomeModel {
           let wait = Self.minimumInterval - (ContinuousClock.now - last)
           if wait > .zero { try? await Task.sleep(for: wait) }
         }
-        let scanner = self.scanner
-        let regroup = self.groups == nil || !self.indexing
-          || self.lastGrouping.map { ContinuousClock.now - $0 >= Self.regroupInterval } ?? true
-        if regroup, let fresh = try? await scanner.groups() {
-          self.groups = fresh
-          self.lastGrouping = .now
-        }
-        if let groups = self.groups, let fresh = try? await scanner.scan(groups: groups) {
+        if let fresh = try? await self.scan.scan(indexing: self.indexing) {
           self.summary = fresh
           self.storage = try? StorageStats.snapshot()
           self.hasLoaded = true
@@ -110,12 +100,6 @@ struct HomeCard: Identifiable {
     return squishSavings > 0 ? "Squish to save \(ByteFormat.about(squishSavings))" : "Squish them to a smaller size"
   }
 
-  /// The card's size: what's on this iPhone ("about 1.2 GB"), "in iCloud" when none of it is, nothing at zero. Big
-  /// videos say "in iCloud or not checked yet", as Home's headline does: their originals are checked in the background
-  /// after indexing, and an unchecked one counts as iCloud.
-  var bytesText: String? {
-    if total.onDeviceBytes > 0 { return ByteFormat.about(total.onDeviceBytes) }
-    guard total.inCloudBytes > 0 else { return nil }
-    return kind == .bigVideos ? "in iCloud or not checked yet" : "in iCloud"
-  }
+  /// The card's size, and which bytes it counts (`SizeWording.card`).
+  var bytesText: String? { SizeWording.card(total) }
 }

@@ -247,6 +247,7 @@ extension AssetSnapshot {
       created: asset.creationDate?.timeIntervalSince1970, pixelW: asset.pixelWidth, pixelH: asset.pixelHeight,
       duration: asset.duration, isFavorite: asset.isFavorite, burstId: asset.burstIdentifier, uti: nil,
       modified: asset.modificationDate?.timeIntervalSince1970,
+      edited: asset.adjustmentTimestamp?.timeIntervalSince1970,
       lat: asset.location?.coordinate.latitude, lon: asset.location?.coordinate.longitude)
   }
 }

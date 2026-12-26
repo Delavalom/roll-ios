@@ -36,7 +36,7 @@ extension AppModel {
         QARuntime.shared?.log.write("text_pass", ["state": .string("stopped"), "ms": .double(ms)])
       }
       #endif
-      if report != nil { self.bumpLibrary() }
+      if let report, report.read > 0 { self.bumpLibrary() }
       // Scene tags last: search reads them again after each commit (`RankingChanges.tagGeneration`), no bump needed.
       guard FindConfig.shipping.tags, report != nil, self.textGeneration == generation else { return }
       #if DEBUG
@@ -59,9 +59,10 @@ extension AppModel {
     }
   }
 
-  /// Stops the text and tag passes (each commits what it read); the photo pass or a taste scan goes first.
+  /// Stops the text and tag passes and waits for them (each commits what it read); the photo pass or a taste scan goes
+  /// first.
   func cancelAfterIndexPasses() async {
-    await textIndexer.cancel()
-    await tagIndexer.cancel()
+    await textIndexer.stop()
+    await tagIndexer.stop()
   }
 }

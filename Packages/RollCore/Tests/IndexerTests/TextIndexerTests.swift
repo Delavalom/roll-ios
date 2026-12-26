@@ -217,6 +217,27 @@ struct TextIndexerTests {
     }
   }
 
+  /// Indexing waits for it: an old result must be refused before the photo it's about is analysed again.
+  @Test func stopReturnsOnceWhatWasReadIsCommitted() async throws {
+    try await Harness.with(count: 0) { h in
+      try await seed(h.repo, shots(3))
+      let reader = FakeReader()
+      let entered = Mutex(false)
+      reader.onRecognize.withLock { $0 = { n in
+        guard n == 2 else { return }
+        entered.withLock { $0 = true }
+        while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(1)) }
+        try? await Task { try await Task.sleep(for: .milliseconds(50)) }.value  // recognition doesn't stop at once
+      } }
+      let text = indexer(h, reader: reader)
+      let run = Task { try await text.run() }
+      try await Harness.waitUntil { entered.withLock { $0 } }
+      await text.stop()
+      #expect(h.log.all == ["text:1"])
+      await #expect(throws: CancellationError.self) { try await run.value }
+    }
+  }
+
   @Test func concurrentRunsGoOneAfterAnother() async throws {
     try await Harness.with(count: 0) { h in
       try await seed(h.repo, shots(6))

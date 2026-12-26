@@ -74,7 +74,8 @@ extension AssetRecord {
     self.init(id: snapshot.id, mediaType: snapshot.mediaType, subtypes: snapshot.subtypes, created: snapshot.created,
               pixelW: snapshot.pixelW, pixelH: snapshot.pixelH, duration: snapshot.duration,
               isFavorite: snapshot.isFavorite, burstId: snapshot.burstId, uti: snapshot.uti, estBytes: estBytes,
-              modified: snapshot.modified, lat: snapshot.lat, lon: snapshot.lon, locationChecked: true)
+              modified: snapshot.modified, lat: snapshot.lat, lon: snapshot.lon, locationChecked: true,
+              edited: snapshot.edited ?? 0)
   }
 }
 
