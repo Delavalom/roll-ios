@@ -1,6 +1,6 @@
 import Commit
 import Foundation
-import Store
+@testable import Store
 import Testing
 
 /// `CommitPlanner.load`: the plan as the app makes it, from the Store. The planner's own tests pass every record; these
@@ -42,6 +42,33 @@ struct CommitQueueTests {
     let plan = try await load([["a", "b", "c"]]).plan
     #expect(plan.deletes == ["b"])
     #expect(plan.keptLastCopies == ["a"])
+  }
+
+  /// The groups can be older than the last edit: a kept shot that was edited may look like nothing else now.
+  @Test(arguments: 2...4)
+  func anEditedShotIsNotTheOneThatStays(shots: Int) async throws {
+    let ids = (0..<shots).map { "s\($0)" }
+    try await seed(ids, queued: Array(ids.dropFirst()))
+    try await repo.resetForContentChange(ids: ["s0"])
+    let plan = try await load([ids]).plan
+    #expect(plan.keptLastCopies == ["s1"])
+    #expect(plan.deletes == Array(ids.dropFirst(2)))
+  }
+
+  /// Its set is gone, so nothing says another copy stays.
+  @Test func aCopyWithoutASetIsHeldBack() async throws {
+    try await seed(["a", "b"], queued: ["b"], in: DuplicateQueues.duplicatesId)
+    let plan = try await load([], pile: DuplicateQueues.duplicatesId).plan
+    #expect(plan.deletes.isEmpty && plan.keptLastCopies == ["b"])
+  }
+
+  @Test func aCopyAlsoSwipedAwayForItselfIsDeleted() async throws {
+    try await seed(["b"], queued: ["b"], in: DuplicateQueues.duplicatesId)
+    try await seed(["b"], queued: ["b"], in: "blurry")
+    let plan = try await CommitPlanner.load(
+      swipefileIds: [DuplicateQueues.duplicatesId, "blurry"], repositories: repo, isPro: true, quotaRemaining: .max,
+      protecting: []).plan
+    #expect(plan.deletes == ["b"])
   }
 
   @Test func onlyQueuedAssetsAreReturnedAndPlanned() async throws {
