@@ -59,9 +59,10 @@ extension AppModel {
     }
   }
 
-  /// Stops the text and tag passes (each commits what it read); the photo pass or a taste scan goes first.
+  /// Stops the text and tag passes and waits for them (each commits what it read); the photo pass or a taste scan goes
+  /// first.
   func cancelAfterIndexPasses() async {
-    await textIndexer.cancel()
-    await tagIndexer.cancel()
+    await textIndexer.stop()
+    await tagIndexer.stop()
   }
 }

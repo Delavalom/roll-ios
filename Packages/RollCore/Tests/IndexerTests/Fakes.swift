@@ -26,8 +26,15 @@ final class EventLog: Sendable {
 struct RecordingRepo: IndexRepository {
   let base: Repositories
   let log: EventLog
+  /// Runs after each library upsert has committed, before the Indexer hears about it (it can throw in its place).
+  var afterUpsert: (@Sendable () async throws -> Void)?
 
-  func upsertAssets(_ records: [AssetRecord]) async throws { try await base.upsertAssets(records) }
+  func upsertAssets(_ records: [AssetRecord], contentChanged: Set<String>) async throws -> [String] {
+    let reset = try await base.upsertAssets(records, contentChanged: contentChanged)
+    if !reset.isEmpty { log.append("reset:\(reset.count)") }
+    try await afterUpsert?()
+    return reset
+  }
   func assetRefs(ids: [String]?) async throws -> [AssetRef] { try await base.assetRefs(ids: ids) }
   func markDeleted(_ ids: [String], at date: Date) async throws { try await base.markDeleted(ids, at: date) }
   func pendingAssetIds(includingEmbedding: Bool, includingCloudOnly: Bool) async throws -> [String] {
@@ -45,10 +52,6 @@ struct RecordingRepo: IndexRepository {
     return try await base.clearEmbedded(ids: ids)
   }
   func deletedEmbeddedIds() async throws -> [String] { try await base.deletedEmbeddedIds() }
-  func resetForContentChange(ids: [String]) async throws -> Int {
-    log.append("reset:\(ids.count)")
-    return try await base.resetForContentChange(ids: ids)
-  }
   func assets(ids: [String]) async throws -> [AssetRecord] { try await base.assets(ids: ids) }
   func previewAssetIds() async throws -> [String] { try await base.previewAssetIds() }
   func typeLookupCandidates(minPixels: Int, excludingSubtypes: Int, limit: Int) async throws -> [String] {
@@ -267,8 +270,9 @@ struct Harness {
   }
 
   func indexer(embedder: Bool = true, config: IndexerConfig = Harness.testConfig, pollInterval: Duration = .milliseconds(2),
-               vectors sink: (any VectorSink)? = nil, library source: (any LibrarySource)? = nil) throws -> Indexer {
-    try Indexer(library: source ?? library, signals: signals, repo: recordingRepo,
+               vectors sink: (any VectorSink)? = nil, library source: (any LibrarySource)? = nil,
+               repo: (any IndexRepository)? = nil) throws -> Indexer {
+    try Indexer(library: source ?? library, signals: signals, repo: repo ?? recordingRepo,
                 thermal: ThermalGate(provider: thermal, pollInterval: pollInterval),
                 embedder: embedder ? Self.embedder : nil, vectors: embedder ? (sink ?? vectors) : sink, config: config)
   }

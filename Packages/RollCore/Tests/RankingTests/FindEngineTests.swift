@@ -158,6 +158,7 @@ struct FindEngineTests {
     func tag(_ id: String, _ labels: [(String, Double)]) -> TagFields {
       TagFields(id: id, labels: labels.map { TagLabel(label: $0.0, confidence: $0.1) }, revision: "t", side: 360)
     }
+    try await world.repo.commitSignals(["r100", "r101"].map { SignalFields(id: $0, signalsDone: true) })
     try await world.repo.commitTags([tag("r100", [("sport", 0.8), ("ball", 0.5)]), tag("r101", [("sport", 0.2)])])
     let after = try await world.engine.find("soccer", config: .v4)
     #expect(found(after).contains("r100"), "read again after the tag write")

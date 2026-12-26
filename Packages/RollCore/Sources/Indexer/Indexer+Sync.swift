@@ -13,7 +13,9 @@ extension Indexer {
   /// Mirrors the whole library into the Store: new ids (and known ids still missing a UTI, retried once
   /// per sync) get their UTI looked up, known ids keep the stored one (`upsertAssets` COALESCEs it),
   /// `estBytes` is computed after the merge, and live rows the library no longer reports are marked
-  /// deleted and their vectors purged. Runs after any earlier `sync()` / `apply(_:)` finished.
+  /// deleted and their vectors purged. Photos edited since the last sync (Roll was closed, so no change was observed)
+  /// are reset and lose their vectors, as in `apply(_:)`; call `run()` afterwards. A library with nothing new writes
+  /// nothing. Runs after any earlier `sync()` / `apply(_:)` finished.
   @discardableResult
   public func sync() async throws -> SyncReport {
     try await enqueueLibraryChange { indexer in try await indexer.performSync() }
@@ -60,20 +62,12 @@ extension Indexer {
       .filter { !removed.contains($0) && seen.insert($0).inserted }
     let snapshots = touched.isEmpty ? [] : await library.snapshots(ids: touched)
     let refs = try await repo.assetRefs(ids: touched + Array(removed))
-    let (inserted, updated) = try await store(snapshots, known: refs.filter { !removed.contains($0.id) })
+    let (inserted, updated) = try await store(snapshots, known: refs.filter { !removed.contains($0.id) },
+                                              contentChanged: Set(change.contentChanged))
     let found = Set(snapshots.map(\.id))
     let gone = Set(change.removed + touched.filter { !found.contains($0) })
     let goneLive = refs.filter { gone.contains($0.id) && !$0.deleted }.map(\.id)
     try await repo.markDeleted(goneLive, at: Date())
-
-    let edited = change.contentChanged.filter { found.contains($0) }
-    if !edited.isEmpty {
-      // Flags first (the reset clears `embedded`), then the stale vectors.
-      _ = try await repo.resetForContentChange(ids: edited)
-      dropBuffered(ids: Set(edited))
-      // Without any store, the next open's reconcile removes them (no live row flags them any more).
-      if let sink = purgeSink { try await enqueuePurge(clearing: [], removing: edited, sink: sink) }
-    }
     try await purgeDeletedVectors()
     return SyncReport(inserted: inserted, updated: updated, deleted: goneLive.count)
   }
@@ -81,7 +75,11 @@ extension Indexer {
   /// Upserts library metadata. File types are never looked up here (one resource lookup per asset made the first sync
   /// of a 30k library the hottest part of a launch): rows keep a stored type, and `resolveTypes` fills in the ones that
   /// matter later. Until then the size estimate uses the default for an unknown type.
-  func store(_ snapshots: [AssetSnapshot], known refs: [AssetRef]) async throws -> (inserted: Int, updated: Int) {
+  ///
+  /// Edited photos (spotted by the Store, or named in `contentChanged`) are reset and lose their vectors, and anything
+  /// computed from their old pixels is dropped (`upsertLibrary`).
+  func store(_ snapshots: [AssetSnapshot], known refs: [AssetRef], contentChanged: Set<String> = [])
+    async throws -> (inserted: Int, updated: Int) {
     guard !snapshots.isEmpty else { return (0, 0) }
     let known = Dictionary(refs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let newIds = snapshots.map(\.id).filter { known[$0] == nil }
@@ -90,7 +88,7 @@ extension Indexer {
       merged.uti = snapshot.uti ?? known[snapshot.id]?.uti
       return AssetRecord(merged, estBytes: SizeEstimator.estimate(merged))
     }
-    try await repo.upsertAssets(records)
+    try await upsertLibrary(records, contentChanged: contentChanged)
     return (newIds.count, snapshots.count - newIds.count)
   }
 
@@ -138,6 +136,7 @@ extension Indexer {
 
   func dropBuffered(ids: Set<String>) {
     signalBuffer.removeAll { ids.contains($0.id) }
+    failureBuffer.removeAll { ids.contains($0) }
     vectorBuffer?.items.removeAll { ids.contains($0.id) }
   }
 }
