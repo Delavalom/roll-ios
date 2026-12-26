@@ -123,7 +123,7 @@ final class TasteScanModel {
         try? await self.loadResults()
         self.phase = .failed
       }
-      self.app.loadModel()
+      self.app.tasteScanDidEnd()
     }
   }
 

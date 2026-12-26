@@ -110,6 +110,7 @@ final class AppModel {
   @ObservationIgnored var modelInstalling = false
   @ObservationIgnored private(set) var indexTask: Task<Void, Never>?
   @ObservationIgnored private var indexAgain = false
+  @ObservationIgnored private var tasteScanEnded = false
   /// Bumped when a new indexing loop starts or the app goes to the background: a text pass queued by an earlier
   /// drain (`afterIndexDrained`) checks it and doesn't start.
   @ObservationIgnored var textGeneration = 0
@@ -184,18 +185,23 @@ final class AppModel {
 
   /// Called once at launch.
   func start() {
+    let inBackground = environment.isLive && UIApplication.shared.applicationState == .background
     if environment.isLive { entitlements.configure(apiKey: Entitlements.apiKeyFromInfoPlist()) }
     observeProgress()
     setup.observe()
     Task { try? await ensurePresetSwipefiles() }
-    loadModelUnlessScanIsFirst()
+    if inBackground, access.canRead {
+      loadModel()  // iOS relaunched Roll for the model's download: no scan runs here, so it carries on
+    } else {
+      loadModelUnlessScanIsFirst()
+    }
     if onboardingComplete { bumpLibrary() }
     if onboardingComplete && access.canRead {
       startIndexing()
       observeLibrary()
     }
     // A launch on screen (not iOS's overnight job): setup advances while Roll is open.
-    if environment.isLive, UIApplication.shared.applicationState != .background { holdSetupInFront() }
+    if environment.isLive, !inBackground { holdSetupInFront() }
     Task { await reconcileSquishes() }
   }
 
@@ -227,11 +233,22 @@ final class AppModel {
   /// During onboarding the taste scan has the iPhone to itself: its numbers come from PhotoKit and Apple's Vision, not
   /// from the model, so the model (a download, then minutes of compiling) waits until the scan has shown them.
   private func loadModelUnlessScanIsFirst() {
-    if onboardingComplete { loadModel() }
+    if !scanComesFirst { loadModel() }
+  }
+
+  /// In onboarding, and this launch's taste scan hasn't shown its results yet. Setup waits for it too
+  /// (`holdSetupInFront`): one started before Roll was closed would load the model and read the whole library.
+  var scanComesFirst: Bool { !onboardingComplete && !tasteScanEnded }
+
+  /// The taste scan's results are on screen (finished or not): the model's turn.
+  func tasteScanDidEnd() {
+    tasteScanEnded = true
+    loadModel()
+    holdSetupInFront()
   }
 
   /// The taste scan (spec §10 step 3): syncs the library, then indexes the newest 500 assets. The caller loads the
-  /// model once the results are on screen (`TasteScanModel.start`).
+  /// model once the results are on screen (`tasteScanDidEnd`).
   func runTasteScan() async throws {
     await cancelAfterIndexPasses()
     try await indexer.sync()
