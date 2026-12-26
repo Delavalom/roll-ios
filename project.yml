@@ -82,11 +82,38 @@ targets:
           fi
     dependencies:
       - package: RollCore
-        products: [Embedding, ModelInstall, Store, Library, Signals, Indexer, Ranking, Dedupe, Squish, Monitor, Entitlements, Commit, Overview, SquishBridge, Memories, Setup, Dither]
+        products: [Embedding, ModelInstall, Store, Library, Signals, Indexer, Ranking, Dedupe, Squish, Monitor, Entitlements, Commit, Overview, SquishBridge, Memories, Setup, Dither, OnThisDay]
       - package: EmbeddingGemma
         products: [EmbeddingGemma]
       - package: RevenueCat
         product: RevenueCat
+      - target: RollWidget
+  # "On this day" on the Home Screen. Links only the pure OnThisDay target and reads what the app left in the App Group
+  # container: no database, no Photos access, no network.
+  RollWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, App/DesignSystem/Tokens.swift]
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Roll
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widget/RollWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.delavalom.roll]
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: com.delavalom.roll.widget
+        APPLICATION_EXTENSION_API_ONLY: YES
+    dependencies:
+      - package: RollCore
+        products: [OnThisDay]
   RollUITests:
     type: bundle.ui-testing
     platform: iOS

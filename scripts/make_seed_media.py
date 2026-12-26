@@ -5,15 +5,17 @@
 ordinary photos), plus generated items Roll's other screens need:
 - 3 MOVs from ffmpeg's testsrc, 1080p30 H.264 at a high bitrate: two 8 s clips (Squish candidates by bitrate) and one
   45 s clip (also a "big video": Roll estimates 1080p30 at 10 Mbps, so 45 s is about 56 MB, over the 50 MB line);
-- 1 large JPEG (12 MP), so Squish has a photo to offer (JPEG over 3 MB).
+- 1 large JPEG (12 MP), so Squish has a photo to offer (JPEG over 3 MB);
+- 3 photos whose EXIF date is today in 2 earlier years, for "On this day" (so seed again on the day you test it).
 
 Screenshots are re-saved as PNG with the EXIF UserComment "Screenshot" (scripts/tag_screenshots.swift, through
 ImageIO like iOS's own screenshots), the marker Photos uses for the photoScreenshot subtype; without it Roll's
 Screenshots pile would be empty.
 
-Needs Pillow, ffmpeg (brew install ffmpeg) and the Swift toolchain. Deterministic: the same fixtures in the same order
-every run.
+Needs Pillow, ffmpeg (brew install ffmpeg) and the Swift toolchain. Deterministic, but for those 3 dates: the same
+fixtures in the same order every run.
 """
+import datetime
 import json
 import pathlib
 import shutil
@@ -66,6 +68,22 @@ def make_large_jpeg(source: pathlib.Path):
     image.save(OUT / "photo_12mp.jpg", format="JPEG", quality=95)
 
 
+def make_this_day(sources):
+    """Same day, 1 and 3 years ago (February 29 falls back to the 28th, as the app shows it)."""
+    today = datetime.date.today()
+    for i, (source, years) in enumerate(zip(sources, [1, 3, 3])):
+        try:
+            day = today.replace(year=today.year - years)
+        except ValueError:
+            day = today.replace(year=today.year - years, day=28)
+        image = Image.open(source).convert("RGB")
+        stamp = f"{day:%Y:%m:%d} 1{i}:00:00"
+        exif = Image.Exif()
+        exif[0x0132] = stamp  # DateTime
+        exif.get_ifd(0x8769)[0x9003] = stamp  # Exif.DateTimeOriginal
+        image.save(OUT / f"thisday_{i}.jpg", format="JPEG", quality=90, exif=exif)
+
+
 def main():
     if not FIXTURES.exists():
         sys.exit(f"fixtures not found at {FIXTURES} (embeddinggemma-coreml must sit next to this repo)")
@@ -93,6 +111,7 @@ def main():
             shutil.copyfile(src, dst)
     tag_screenshots(screenshots)
     make_large_jpeg(by["landscapes"][-1])
+    make_this_day(by["landscapes"][-4:-1])
     make_videos()
     print(f"{len(list(OUT.iterdir()))} files in {OUT.relative_to(ROOT)}")
 

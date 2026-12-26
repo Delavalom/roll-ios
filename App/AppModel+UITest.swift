@@ -17,6 +17,7 @@ extension AppModel {
     }
     defaults.removeObject(forKey: onboardingKey)
     defaults.removeObject(forKey: SwipeHint.seenKey)
+    defaults.removeObject(forKey: OnThisDayModel.streakKey)
     for key in [SetupModel.startedKey, SetupModel.finishedOnceKey, SetupModel.notifyKey, SetupModel.notifiedKey] {
       defaults.removeObject(forKey: key)
     }

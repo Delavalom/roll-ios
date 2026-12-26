@@ -26,6 +26,13 @@ a feed or a backup service.
 - **Find photos and make albums, asking first.** Ask Roll finds a trip or an activity; "Make album" shows a grid
   to pick from and adds only what's picked, through the same commit path as cleanup. A kept-updated ("living")
   album only offers new matches on Home; nothing is added without a tap. [Features/Find, Commit/AlbumQueue.swift]
+- **Bring back this day.** "On this day" on Home deals the photos taken on today's date in earlier years, through the same
+  swipe, queue and Review & apply as any pile. Its streak is a plain count of days: no reminder, no countdown, no "don't
+  lose it", and a day with no photos never breaks it. [founder 2026-12-26, Overview/OnThisDay.swift, OnThisDay/ThisDay.swift]
+- **Show only favorites on the Home Screen.** The widget's picture is a photo the person marked as a favorite, or there
+  is no picture. iOS can only say a photo is sensitive when that warning is turned on, so an unflagged photo proves
+  nothing. A small copy sits in Roll's shared folder on the iPhone while a widget is installed, and goes when it's
+  removed. [OnThisDay.pick, OnThisDayModel]
 - **Give the first 50 applied items for free**, counted only after a change succeeds. A declined system prompt
   costs nothing. Album adds are free (`FreeQuota.countsAlbumAdds` false, founder 2026-11-16): adding to an album
   frees no space, and one trip album would otherwise use up the free tier. Deletes and squishes count. [ADR-0003, FreeQuota]

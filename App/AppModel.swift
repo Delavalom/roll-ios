@@ -99,6 +99,10 @@ final class AppModel {
   let checks: CandidateChecks
   /// Living albums: the event pass, then saved searches' new photos, after indexing drains (AppModel+Text.swift).
   let living: LivingAlbumsModel
+  /// "On this day": today's photos from earlier years, the streak and the widget.
+  let onThisDay: OnThisDayModel
+  /// The widget was tapped: Home opens "On this day" and clears it.
+  var opensOnThisDay = false
   /// Runs the opt-in iCloud upgrade only while Wi-Fi and charging hold (live builds).
   @ObservationIgnored var upgradeMonitor: ICloudUpgradeMonitor?
 
@@ -140,6 +144,8 @@ final class AppModel {
     home = HomeModel(repositories: repositories)
     living = LivingAlbumsModel(repositories: repositories)
     thumbnails = environment.thumbnails
+    onThisDay = OnThisDayModel(repositories: repositories, defaults: environment.defaults,
+                               thumbnails: environment.thumbnails, hasWidget: environment.isLive)
     skipsPaywall = environment.skipsPaywall
     access = environment.access.current()
     onboardingComplete = environment.defaults.bool(forKey: Self.onboardingKey)
@@ -344,6 +350,7 @@ final class AppModel {
       if onboardingComplete { startIndexing() }
       holdSetupInFront()
       setup.restart()
+      if onboardingComplete { Task { await onThisDay.refresh(canRead: access.canRead) } }  // maybe a new day
     default:
       break
     }

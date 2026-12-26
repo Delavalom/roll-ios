@@ -11,6 +11,8 @@ enum HomeRoute: Hashable {
   case duplicates(DuplicateGroup.Kind)
   case swipefile(Preset)
   case squish
+  /// Today's photos from earlier years.
+  case onThisDay
   /// Swiping through an Ask answer (by answer id).
   case ask(Int)
   /// "Make album" from an answer or a section (by draft id, `AskModel.albumDrafts`).
@@ -46,12 +48,13 @@ private struct AskHome: View {
   @State private var video: VideoRequest?
   @FocusState private var composerFocused: Bool
 
-  /// DEBUG: `-UITestOpen squish` opens Squish on launch (screenshots).
+  /// DEBUG: `-UITestOpen squish|onthisday` opens that screen on launch (screenshots).
   private static var initialPath: [HomeRoute] {
     #if DEBUG
     let arguments = ProcessInfo.processInfo.arguments
-    if let i = arguments.firstIndex(of: "-UITestOpen"), i + 1 < arguments.count, arguments[i + 1] == "squish" {
-      return [.squish]
+    if let i = arguments.firstIndex(of: "-UITestOpen"), i + 1 < arguments.count {
+      if arguments[i + 1] == "squish" { return [.squish] }
+      if arguments[i + 1] == "onthisday" { return [.onThisDay] }
     }
     #endif
     return []
@@ -89,12 +92,21 @@ private struct AskHome: View {
       .navigationTitle("Roll")
       .navigationDestination(for: HomeRoute.self, destination: destination)
       .task(id: app.libraryRevision) { await loadFans() }
+      .task(id: app.libraryRevision) { await app.onThisDay.refresh(canRead: app.access.canRead) }
       #if DEBUG
       .task { openAlbumForUITest() }
       #endif
       .onChange(of: path) { _, path in
         // Back from swiping: "Swipe through N" counts what's left.
-        if path.isEmpty { Task { await model.refreshRemaining() } }
+        if path.isEmpty {
+          Task { await model.refreshRemaining() }
+          Task { await app.onThisDay.refresh(canRead: app.access.canRead) }
+        }
+      }
+      .onChange(of: app.opensOnThisDay, initial: true) { _, opens in
+        guard opens else { return }
+        app.opensOnThisDay = false
+        if app.access.canRead, path != [.onThisDay] { path = [.onThisDay] }
       }
       .sheet(item: $video) { MemoryVideoView(request: $0) }
       .fullScreenCover(item: Binding(get: { fullScreen.map(AskPhotoID.init) }, set: { fullScreen = $0?.id })) {
@@ -152,6 +164,7 @@ private struct AskHome: View {
       LivingAlbumCards { saved in
         if let draft = app.living.draft(for: saved) { path.append(.album(model.store(draft))) }
       }
+      OnThisDayCard(model: app.onThisDay)
     }
     .padding(.top, Roll.Space.l)
 
@@ -370,6 +383,7 @@ private struct AskHome: View {
     case .duplicates(let kind): DuplicatesView(kind: kind)
     case .swipefile(let preset): SwipeReviewView(swipefile: preset.swipefile(created: 0))
     case .squish: SquishView()
+    case .onThisDay: OnThisDayView(model: app.onThisDay)
     case .album(let id):
       if let draft = model.albumDrafts[id] {
         AlbumMakerView(model: AlbumMakerModel(app: app, draft: draft), done: { path.removeAll() })

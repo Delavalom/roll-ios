@@ -1,3 +1,4 @@
+import OnThisDay
 import SwiftUI
 
 /// Onboarding until it's done, then the three tabs. Squish and Duplicates are reached from Home cards.
@@ -33,12 +34,16 @@ struct RootView: View {
     .qaDebugOverlay()
     .privacyOverlay()
     .onChange(of: scenePhase) { _, phase in app.scenePhaseChanged(phase) }
+    .onOpenURL { url in
+      if url == WidgetStore.link, app.onboardingComplete { app.opensOnThisDay = true }
+    }
   }
 }
 
 struct MainTabs: View {
   enum Tab: Hashable { case home, swipefiles, monitor }
 
+  @Environment(AppModel.self) private var app
   @State private var selection: Tab = MainTabs.initialTab
 
   /// DEBUG: `-UITestTab swipefiles|monitor` opens on that tab (screenshots, UI tests).
@@ -67,6 +72,9 @@ struct MainTabs: View {
       SwiftUI.Tab("Monitor", systemImage: "gauge.with.dots.needle.33percent", value: Tab.monitor) {
         MonitorView()
       }
+    }
+    .onChange(of: app.opensOnThisDay, initial: true) { _, opens in
+      if opens { selection = .home }
     }
   }
 }

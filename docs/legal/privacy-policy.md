@@ -43,9 +43,13 @@ Roll keeps its working data in the app's own private storage on your iPhone:
   device from those decisions;
 - a record of squishes in progress, so an interrupted squish can be finished or undone;
 - a count of the cleanups you have used on the free tier;
+- how many days in a row you went through "On this day";
+- while the "On this day" widget is on your Home Screen, small copies of up to 7 photos you marked as favorites (one per
+  day, for the days ahead), with how many photos each day has and their years. They are removed the next time you open
+  Roll after you remove the widget;
 - the downloaded AI model.
 
-The AI embeddings and the AI model are excluded from iCloud and computer backups. The rest of the index (including
+The AI embeddings, the AI model and the widget's copies are excluded from iCloud and computer backups. The rest of the index (including
 the image fingerprints, photo locations, words, scene labels, your swipefiles and the descriptions you typed) is stored in a database that is not
 excluded, so if you back up your iPhone to iCloud or to a computer, it is included in that backup, which is stored
 by Apple or on your computer and not by us.
