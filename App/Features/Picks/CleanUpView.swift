@@ -94,6 +94,15 @@ final class CleanUpModel {
     }
   }
 
+  func failed(_ kind: CleanUpKind) -> Bool {
+    switch kind {
+    case .duplicates: duplicates.failed
+    case .similarShots: similar.failed
+    case .oldScreenshots: screenshots.state == .failed
+    case .veryBlurry: blurry.state == .failed
+    }
+  }
+
   func toggle(_ kind: CleanUpKind) {
     if ticked.remove(kind) == nil { ticked.insert(kind) }
   }
@@ -156,7 +165,7 @@ private struct CleanUpScreen: View {
     case .veryBlurry: total.count == 1 ? "photo" : "photos"
     }
     return PickRow(fan: model.fan(kind), symbol: "sparkles.rectangle.stack", title: kind.title,
-                   detail: total.count == 0 ? (model.fan(kind).isEmpty ? "None found" : "All stay")
+                   detail: model.failed(kind) ? "Couldn't load" : total.count == 0 ? (model.fan(kind).isEmpty ? "None found" : "All stay")
                      : "\(total.count.formatted()) \(detail) · \(ByteFormat.about(total.bytes))",
                    isOn: model.ticked.contains(kind) && total.count > 0, isEmpty: model.fan(kind).isEmpty,
                    identifier: "cleanup.\(kind.rawValue)",

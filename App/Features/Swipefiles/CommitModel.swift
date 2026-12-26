@@ -250,7 +250,13 @@ final class CommitModel {
       case .applied(let report) where isTrial:
         // Planned again before anything shows, so the screen goes straight to "delete the other N".
         tried = report
-        phase = (try? await replan()) != nil && !plan.deletes.isEmpty ? .tried : .done(report)
+        do {
+          try await replan()
+          phase = plan.deletes.isEmpty ? .done(report) : .tried
+        } catch {
+          plan.deletes.removeAll(where: Set(report.deleted).contains)
+          phase = .stopped(report, .failed("Roll couldn't check the rest again, so nothing more was deleted."))
+        }
       case .applied(let report): phase = .done(withTrial(report))
       case .cancelled(let report): phase = .cancelled(withTrial(report))
       }

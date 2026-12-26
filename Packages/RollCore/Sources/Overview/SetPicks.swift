@@ -26,7 +26,8 @@ public struct SetPicks: Sendable, Equatable {
   /// - Parameters:
   ///   - groups: in the order to show them. Members without a live record are dropped, and those edited since they were
   ///     analysed (they may be a copy of nothing now, docs/data-rules/home-regroup.md); so is a set left with one.
-  ///   - kept: the user's earlier choices ("keep this one too"). A set with any of them keeps exactly those.
+  ///   - kept: the user's earlier choices ("keep this one too"). A set with any of them keeps those, and its favorites:
+  ///     one may be a favorite only since.
   public init(groups: [DuplicateGroup], records: [String: AssetRecord], kept: Set<String> = []) {
     for group in groups {
       let live = group.members.compactMap { records[$0] }.filter { !$0.deleted && $0.signalsDone }
@@ -36,10 +37,10 @@ public struct SetPicks: Sendable, Equatable {
       sets.append(PhotoSet(id: group.id, members: [keeper.id] + ids.filter { $0 != keeper.id }, keeper: keeper.id,
                            reason: KeeperPolicy.reason(keeper: keeper, in: live), created: keeper.created))
       for record in live { bytes[record.id] = record.estBytes }
-      let usual = Set(live.filter(\.isFavorite).map(\.id)).union([keeper.id])
+      let favorites = Set(live.filter(\.isFavorite).map(\.id)), usual = favorites.union([keeper.id])
       let chosen = kept.intersection(ids)
       defaultStays.formUnion(usual)
-      stays.formUnion(chosen.isEmpty ? usual : chosen)
+      stays.formUnion(chosen.isEmpty ? usual : chosen.union(favorites))
     }
   }
 

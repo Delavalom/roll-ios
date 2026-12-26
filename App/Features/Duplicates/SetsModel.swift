@@ -11,6 +11,8 @@ final class SetsModel {
   private(set) var picks = SetPicks()
   private(set) var days: [SetPicks.Day] = []
   private(set) var hasLoaded = false
+  /// The sets couldn't be read: never shown as "none found".
+  private(set) var failed = false
   /// Similar shots: the days picked. Nothing is at the start.
   var pickedDays: Set<String> = []
   @ObservationIgnored private var aspects: [String: CGFloat] = [:]
@@ -19,6 +21,8 @@ final class SetsModel {
 
   @ObservationIgnored private let app: AppModel
   @ObservationIgnored private var saving: Task<Void, Never>?
+  /// Goes up with every choice and delete here, so a load that started before one never overwrites it.
+  @ObservationIgnored private var revision = 0
 
   init(app: AppModel, kind: DuplicateGroup.Kind) {
     self.app = app
@@ -31,12 +35,18 @@ final class SetsModel {
   var groups: [DuplicateGroup] { app.home.summary.groups(kind) }
 
   func load() async {
+    while await !loadOnce() {}
+  }
+
+  /// False when something was chosen or deleted meanwhile: what was read is old, so it's read again.
+  private func loadOnce() async -> Bool {
     await saving?.value
-    let groups = groups
+    let groups = groups, started = revision
     guard let records = try? await app.repositories.liveAssetsSlim(),
           let kept = try? await DuplicateReview.kept(kind, repositories: app.repositories) else {
+      failed = picks.sets.isEmpty
       hasLoaded = true
-      return
+      return true
     }
     // A library's worth of sets: built off the main thread.
     let built = await Task.detached {
@@ -45,10 +55,13 @@ final class SetsModel {
       let picks = SetPicks(groups: groups, records: byId, kept: kept)
       return (picks, picks.days(), byId.mapValues(\.aspect))
     }.value
-    guard !Task.isCancelled else { return }
+    guard !Task.isCancelled else { return true }
+    guard revision == started else { return false }
     (picks, days, aspects) = built
+    failed = false
     pickedDays.formIntersection(days.map(\.id))
     hasLoaded = app.home.hasLoaded
+    return true
   }
 
   func aspect(_ id: String) -> CGFloat { aspects[id] ?? 1 }
@@ -59,6 +72,7 @@ final class SetsModel {
       return
     }
     refused = nil
+    revision += 1
     let kept = picks.keptToSave(in: set), members = set.members, kind = kind, repositories = app.repositories
     let previous = saving
     saving = Task {
@@ -69,6 +83,7 @@ final class SetsModel {
 
   /// After a delete: finished sets leave the screen at once (Home's next scan agrees a few seconds later).
   func removed(_ ids: [String]) {
+    revision += 1
     picks.remove(ids)
     days = picks.refreshed(days)
     pickedDays.formIntersection(days.map(\.id))

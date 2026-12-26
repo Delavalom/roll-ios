@@ -136,7 +136,7 @@ struct CommitSheet: View {
       planRows
     case .tried:
       TriedRows(ids: model.tried.deleted, remaining: model.plan.deletes.count)
-      quotaRow
+      QuotaRow(blocked: model.plan.blockedByQuota, keepsQueue: model.keepsQueue) { showingPaywall = true }
     case .done(let report):
       reportRows(report)
     case .cancelled(let report):
@@ -150,8 +150,9 @@ struct CommitSheet: View {
 
   @ViewBuilder private var planRows: some View {
     let plan = model.plan
-    if plan.isEmpty && plan.stale.isEmpty && plan.blockedByQuota == 0 {
-      RollEmptyState(title: "Nothing is queued yet", message: "Swipe left on what you want gone.")
+    if plan.isEmpty && plan.stale.isEmpty && plan.blockedByQuota == 0 && plan.keptLastCopies.isEmpty {
+      RollEmptyState(title: model.picks == nil ? "Nothing is queued yet" : "Nothing left to delete",
+                     message: model.picks == nil ? "Swipe left on what you want gone." : "Go back and mark what should go.")
         .padding(.top, Roll.Space.xxl)
     }
     if !plan.deletes.isEmpty {
@@ -169,24 +170,7 @@ struct CommitSheet: View {
       }
     }
     if !plan.squishes.isEmpty { squishRows }
-    quotaRow
-  }
-
-  @ViewBuilder private var quotaRow: some View {
-    let plan = model.plan
-    if plan.blockedByQuota > 0 {
-      Button {
-        showingPaywall = true
-      } label: {
-        RollNotice(symbol: "lock.fill",
-                   title: "\(plan.blockedByQuota.formatted()) more \(plan.blockedByQuota == 1 ? "item needs" : "items need") Roll Pro",
-                   message: model.keepsQueue ? "The first 50 cleanups are free. Unlock Pro to apply the rest; they stay queued until then."
-                     : "The first 50 cleanups are free. Unlock Pro to delete the rest too.")
-          .contentShape(RoundedRectangle(cornerRadius: Roll.Radius.card, style: .continuous))
-      }
-      .buttonStyle(PressScale())
-      .accessibilityElement(children: .combine)
-    }
+    QuotaRow(blocked: model.plan.blockedByQuota, keepsQueue: model.keepsQueue) { showingPaywall = true }
   }
 
   @ViewBuilder private var squishRows: some View {

@@ -226,3 +226,24 @@ struct RefusalRow: View {
     .accessibilityElement(children: .combine)
   }
 }
+
+/// What the free cleanups don't cover; opens the paywall. Nothing when they cover it all.
+struct QuotaRow: View {
+  let blocked: Int
+  let keepsQueue: Bool
+  let unlock: () -> Void
+
+  var body: some View {
+    if blocked > 0 {
+      Button(action: unlock) {
+        RollNotice(symbol: "lock.fill",
+                   title: "\(blocked.formatted()) more \(blocked == 1 ? "item needs" : "items need") Roll Pro",
+                   message: keepsQueue ? "The first 50 cleanups are free. Unlock Pro to apply the rest; they stay queued until then."
+                     : "The first 50 cleanups are free. Unlock Pro to delete the rest too.")
+          .contentShape(RoundedRectangle(cornerRadius: Roll.Radius.card, style: .continuous))
+      }
+      .buttonStyle(PressScale())
+      .accessibilityElement(children: .combine)
+    }
+  }
+}

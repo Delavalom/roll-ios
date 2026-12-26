@@ -208,7 +208,9 @@ final class PickFlowTests: XCTestCase {
     shot("\(shotName)-check")
     XCTAssertTrue(apply.exists)
     waitUntil { apply.isEnabled }
-    XCTAssertEqual(number(in: apply.label), count)
+    // Picking every shot of a set keeps one back, and the last check says so.
+    let kept = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'kept so a set'")).firstMatch
+    XCTAssertEqual(number(in: apply.label) + (kept.exists ? number(in: kept.label) : 0), count)
     app.buttons["Cancel"].tap()
     waitUntil { !apply.exists && delete.isHittable }
     XCTAssertEqual(number(in: delete.label), count, "cancelling keeps the picks")

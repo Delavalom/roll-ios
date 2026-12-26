@@ -75,7 +75,9 @@ struct SetsPage<Content: View>: View {
   var body: some View {
     ScrollView {
       Group {
-        if model.picks.sets.isEmpty {
+        if model.failed {
+          RollEmptyState(title: "This couldn't load", message: "Go back and open it again.").padding(.top, 80)
+        } else if model.picks.sets.isEmpty {
           RollEmptyState(title: model.hasLoaded ? "No \(model.title.lowercased()) found" : "Looking…",
                          message: "Roll checks new photos as it indexes them.", busy: !model.hasLoaded)
             .padding(.top, 80)
@@ -151,7 +153,7 @@ struct DayScreen: View {
             dismiss()
           }
           .buttonStyle(.roll(model.isPicked(day) ? .secondary : .primary, fullWidth: true))
-          .disabled(count == 0)
+          .disabled(count == 0 && !model.isPicked(day))
           .accessibilityIdentifier("day.pick")
         }
       }

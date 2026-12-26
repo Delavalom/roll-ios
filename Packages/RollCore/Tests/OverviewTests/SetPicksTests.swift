@@ -37,6 +37,12 @@ struct SetPicksTests {
     #expect(picks.marked() == ["c"])
   }
 
+  @Test func aFavoriteMadeAfterAChoiceStaysToo() {
+    let records = byId([photo("a"), photo("b"), photo("c", fav: true), photo("d")])
+    let picks = SetPicks(groups: [group(["a", "b", "c", "d"], keeper: "a")], records: records, kept: ["b"])
+    #expect(picks.marked() == ["a", "d"])
+  }
+
   @Test func theLastShotThatStaysCantBeMarked() {
     var picks = SetPicks(groups: [group(["a", "b"], keeper: "a")], records: byId([photo("a"), photo("b")]))
     let set = picks.sets[0]
@@ -121,6 +127,14 @@ struct PhotoSectionTests {
     #expect(newest.map(\.ids) == [["f"], ["j2", "j1"], ["none"]])
     let oldest = PhotoSection.months(records, newestFirst: false, calendar: utc, locale: Locale(identifier: "en_US"))
     #expect(oldest.flatMap(\.ids) == ["j1", "j2", "f", "none"])
+  }
+
+  @Test func anUnclearAnswerOffersItsClosestPhotos() {
+    var answer = FindAnswer()
+    answer.nothingFound = true
+    #expect(PhotoSection.events(answer).isEmpty)
+    answer.closest = ["x", "y"]
+    #expect(PhotoSection.events(answer).map(\.ids) == [["x", "y"]])
   }
 
   @Test func anAnswersEventsCoverEveryMatchOnce() {

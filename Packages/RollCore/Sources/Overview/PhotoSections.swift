@@ -32,8 +32,10 @@ public struct PhotoSection: Sendable, Equatable, Identifiable {
     } + (undated.isEmpty ? [] : [PhotoSection(id: "undated", title: "No date", ids: undated)])
   }
 
-  /// An answer's events, each photo once, then whatever is in no section.
+  /// An answer's events, each photo once, then whatever is in no section. When nothing clearly matched, the closest
+  /// photos the answer shows.
   public static func events(_ answer: FindAnswer) -> [PhotoSection] {
+    if answer.nothingFound { return answer.closest.isEmpty ? [] : [PhotoSection(id: "closest", title: nil, ids: answer.closest)] }
     guard !answer.sections.isEmpty else { return [PhotoSection(id: "all", title: nil, ids: answer.strong)] }
     var left = Set(answer.strong)
     var out: [PhotoSection] = []
