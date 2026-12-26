@@ -44,6 +44,22 @@ struct CommitQueueTests {
     #expect(plan.keptLastCopies == ["a"])
   }
 
+  /// The kept shot was swiped away in Screenshots too: deleting the others first must not leave it as the last one, ready
+  /// to go with the next pile.
+  @Test func aShotLeavingInAnotherPileIsntTheOneThatStays() async throws {
+    let set = ["a", "b", "c"]
+    try await seed(set, queued: ["b", "c"])
+    try await repo.save(CF.swipefile("screenshots"))
+    try await repo.record(CF.decision("screenshots", "a"))
+    let plan = try await load([set]).plan
+    #expect(plan.deletes == ["c"] && plan.keptLastCopies == ["b"])
+    // Going to an album elsewhere, or kept there, it does stay.
+    try await repo.record(CF.decision("screenshots", "a", .album))
+    #expect(try await load([set]).plan.deletes == ["b", "c"])
+    try await repo.record(CF.decision("screenshots", "a", .keep))
+    #expect(try await load([set]).plan.deletes == ["b", "c"])
+  }
+
   @Test func onlyQueuedAssetsAreReturnedAndPlanned() async throws {
     try await seed(["a", "b", "x", "y"], queued: ["b"])
     let queue = try await load([["a", "b"], ["x", "y"]])
