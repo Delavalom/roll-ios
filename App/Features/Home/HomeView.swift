@@ -159,9 +159,10 @@ private struct AskHome: View {
       SectionLabel("Found in your library")
       Spacer()
       if app.home.headlineBytes > 0 {
-        Text("about \(ByteFormat.short(app.home.headlineBytes)) to free")
+        Text(SizeWording.toFree(app.home.headlineBytes))
           .font(Roll.Typeface.caption)
           .foregroundStyle(.rollInk3)
+          .multilineTextAlignment(.trailing)
       }
     }
     .padding(.top, Roll.Space.l)
@@ -271,11 +272,12 @@ private struct AskHome: View {
             AnswerTitle(title: "Saved as a pile", subtitle: "“\(name)” is in Swipefiles, ready to swipe any time.")
             Button("Open Swipefiles", action: openSwipefiles).buttonStyle(.rollSecondary)
           }
-        case .done(_, let count, let bytes):
+        case .done(_, let total):
           RollTurn(showsMark: false) {
             DoneRing()
-            AnswerTitle(title: "About \(ByteFormat.short(bytes)) cleared",
-                        subtitle: "\(count.formatted()) \(count == 1 ? "item is" : "items are") in Recently Deleted for 30 days. The space comes back once it's emptied.")
+            AnswerTitle(title: SizeWording.cleared(total),
+                        subtitle: [SizeWording.rest(total), "\(total.count.formatted()) \(total.count == 1 ? "item is" : "items are") in Recently Deleted for 30 days. The space comes back once it's emptied."]
+                          .compactMap { $0 }.joined(separator: " "))
             if let next = nextCard {
               NavigationLink(value: route(for: next.kind)) {
                 SuggestionCard(ids: fans[next.kind] ?? [], symbol: next.symbol, title: "Next: \(next.kind.title)",

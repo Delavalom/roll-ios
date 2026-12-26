@@ -28,14 +28,35 @@ public struct CategoryTotal: Sendable, Equatable {
   public var bytes: Int64
   /// The part of `bytes` whose originals are on this iPhone (`AssetRecord.locality == .onDevice`).
   public var onDeviceBytes: Int64
-  /// The part of `bytes` whose originals are in iCloud or not checked yet (unknown counts as iCloud).
+  /// The part of `bytes` whose originals were checked and are only in iCloud.
   public var inCloudBytes: Int64
+  /// The part of `bytes` nobody has placed yet: never called "in iCloud".
+  public var uncheckedBytes: Int64 { max(0, notOnDeviceBytes - inCloudBytes) }
+  /// In iCloud or not checked yet: everything not known to be on this iPhone.
+  public var notOnDeviceBytes: Int64 { max(0, bytes - onDeviceBytes) }
 
   public static let zero = CategoryTotal(count: 0, bytes: 0)
 
   public init(count: Int, bytes: Int64, onDeviceBytes: Int64 = 0, inCloudBytes: Int64 = 0) {
     self.count = count; self.bytes = bytes; self.onDeviceBytes = onDeviceBytes; self.inCloudBytes = inCloudBytes
   }
+
+  /// One size per item, with where its original is.
+  public init(sizes: [(locality: AssetLocality, bytes: Int64)]) {
+    self = .zero
+    for (locality, size) in sizes {
+      count += 1
+      bytes += size
+      switch locality {
+      case .onDevice: onDeviceBytes += size
+      case .iCloud: inCloudBytes += size
+      case .unknown: break
+      }
+    }
+  }
+
+  /// The records at their full (estimated) size.
+  public init(_ records: [AssetRecord]) { self.init(sizes: records.map { ($0.locality, $0.estBytes) }) }
 }
 
 /// One group from `DuplicateGrouper`, with its default keeper.
@@ -181,11 +202,7 @@ public struct CleanupSummary: Sendable, Equatable {
     return near ? .duplicates : .similarShots
   }
 
-  private static func total(_ records: [AssetRecord]) -> CategoryTotal {
-    CategoryTotal(count: records.count, bytes: records.reduce(0) { $0 + $1.estBytes },
-                  onDeviceBytes: records.reduce(0) { $0 + ($1.locality == .onDevice ? $1.estBytes : 0) },
-                  inCloudBytes: records.reduce(0) { $0 + ($1.locality == .onDevice ? 0 : $1.estBytes) })
-  }
+  private static func total(_ records: [AssetRecord]) -> CategoryTotal { CategoryTotal(records) }
 
   /// Home's headline: `freeableOnDevice`, never more than the space the device has in use
   /// (`total - volumeAvailableCapacityForImportantUsage`) when that's known.

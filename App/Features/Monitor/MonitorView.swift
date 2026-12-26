@@ -21,15 +21,15 @@ private struct MonitorScreen: View {
           label("Space")
           GaugeView(title: "Storage", symbol: "internaldrive", value: model.storage?.usedFraction,
                     detail: model.storageText) {
-            if model.photosOnDevice > 0 || model.library.library.inCloudBytes > 0 {
+            if model.photosOnDevice > 0 || model.library.library.notOnDeviceBytes > 0 {
               VStack(alignment: .leading, spacing: Roll.Space.xs) {
                 Rectangle().fill(.rollHairline).frame(height: Roll.hairlineWidth)
                 if model.photosOnDevice > 0 {
                   FigureLine(title: "Photos and videos on this iPhone", value: ByteFormat.about(model.photosOnDevice))
                 }
-                if model.library.library.inCloudBytes > 0 {
+                if model.library.library.notOnDeviceBytes > 0 {
                   FigureLine(title: "In iCloud or not checked yet (not counted above)",
-                             value: ByteFormat.about(model.library.library.inCloudBytes), quiet: true)
+                             value: ByteFormat.about(model.library.library.notOnDeviceBytes), quiet: true)
                 }
               }
             }

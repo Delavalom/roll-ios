@@ -110,12 +110,6 @@ struct HomeCard: Identifiable {
     return squishSavings > 0 ? "Squish to save \(ByteFormat.about(squishSavings))" : "Squish them to a smaller size"
   }
 
-  /// The card's size: what's on this iPhone ("about 1.2 GB"), "in iCloud" when none of it is, nothing at zero. Big
-  /// videos say "in iCloud or not checked yet", as Home's headline does: their originals are checked in the background
-  /// after indexing, and an unchecked one counts as iCloud.
-  var bytesText: String? {
-    if total.onDeviceBytes > 0 { return ByteFormat.about(total.onDeviceBytes) }
-    guard total.inCloudBytes > 0 else { return nil }
-    return kind == .bigVideos ? "in iCloud or not checked yet" : "in iCloud"
-  }
+  /// The card's size, and which bytes it counts (`SizeWording.card`).
+  var bytesText: String? { SizeWording.card(total) }
 }
