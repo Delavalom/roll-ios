@@ -12,6 +12,7 @@ details. `just release-records` compares it, and `project.yml`, with App Store C
 
 - **What it tested:** the one change you expect to move a number, and the number. "nothing" is a fine answer.
 - **How it did:** App Store Connect's own figures (downloads, conversion, purchases) for the two weeks after it went
-  live against the two weeks before. Roll has no analytics, so these are the only numbers there are. Write "not
-  recorded" rather than a guess.
+  live against the two weeks before. Roll has no analytics, so the only other source is RevenueCat (customers and
+  purchases per version), and its customers include simulator runs, TestFlight and Apple's reviewers, not just people
+  using Roll. Write "not recorded" rather than a guess.
 - A release isn't finished until its record is on `main` and it has a row here with its outcome.
