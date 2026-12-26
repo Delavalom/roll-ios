@@ -87,15 +87,6 @@ final class CommitModel {
     phase = .loading
     do {
       let repositories = app.repositories
-      var queued: [DecisionRecord] = []
-      var swipefiles: [String: SwipefileRecord] = [:]
-      for id in swipefileIds {
-        guard let swipefile = try await repositories.swipefile(id: id) else { continue }
-        swipefiles[id] = swipefile
-        queued += try await repositories.queued(for: id)
-      }
-      let records = try await repositories.assets(ids: Array(Set(queued.map(\.assetId))))
-      plannedRecords = records
       plannedFacts = try await repositories.videoProbeFacts()
       let pro = app.entitlements.isPro
       let remaining = pro ? Int.max : try await app.quota.remaining()
@@ -105,8 +96,10 @@ final class CommitModel {
         keeping.formUnion(try await repositories.queued(for: DuplicateReview.swipefileId(for: kind)).map(\.assetId))
       }
       let protected = DuplicateReview.protectedGroups(app.home.summary.groups, queued: keeping)
-      plan = CommitPlanner.plan(queued: queued, records: Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) }),
-                                swipefiles: swipefiles, isPro: pro, quotaRemaining: remaining, protecting: protected)
+      let queue = try await CommitPlanner.load(swipefileIds: swipefileIds, repositories: repositories, isPro: pro,
+                                               quotaRemaining: remaining, protecting: protected)
+      plannedRecords = queue.records
+      plan = queue.plan
       phase = .ready
     } catch {
       phase = .failed("Your queue couldn't load.")
