@@ -31,18 +31,18 @@ public struct FreeAllowance: Sendable, Equatable {
     return elsewhere > 0 ? "\(count) with \(elsewhere.formatted()) queued in other piles" : count
   }
 
-  /// What that means for the next swipe. Nil while there are free ones left.
+  /// What that means for the next one. Nil while there are free ones left.
   public var detail: String? {
     guard left == 0 else { return nil }
     if past > 0 {
-      return remaining == 0 ? "\(here == 1 ? "It stays" : "They stay") queued until you unlock it."
-        : "The first \(remaining.formatted()) can go now. The rest stay queued until you unlock it."
+      return remaining == 0 ? "Your \(FreeQuota.limit) free cleanups are used."
+        : "The first \(remaining.formatted()) can go now, the rest once you unlock it."
     }
-    if remaining == 0 { return "You can keep swiping. What you queue needs Roll Pro to be applied." }
+    if remaining == 0 { return "You can keep going. Applying more needs Roll Pro." }
     if elsewhere > 0 {
       return "Your piles share them, and \(elsewhere.formatted()) \(elsewhere == 1 ? "is" : "are") queued in other piles."
     }
-    return "What you queued can go now. More than that needs Roll Pro."
+    return "These can go now. More than that needs Roll Pro."
   }
 }
 

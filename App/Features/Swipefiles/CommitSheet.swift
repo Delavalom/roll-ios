@@ -210,9 +210,7 @@ struct CommitSheet: View {
       let tidied = CommitModel.refusals(in: report).isEmpty
       Outcome(ring: tidied, title: tidied ? "Queue tidied up" : "Nothing was squished", message: nil)
     }
-    if model.heldBack > 0 {
-      HeldBackNotice(count: model.heldBack, squish: !model.keepsQueue) { showingPaywall = true }
-    }
+    heldBackRow
     if !report.squished.isEmpty {
       Block(label: "Saved per item") {
         RollGroup {
@@ -260,6 +258,12 @@ struct CommitSheet: View {
     return lines
   }
 
+  @ViewBuilder private var heldBackRow: some View {
+    if model.heldBack > 0 {
+      HeldBackNotice(count: model.heldBack, staysQueued: model.keepsQueue) { showingPaywall = true }
+    }
+  }
+
   @ViewBuilder private func skippedRows(_ report: CommitReport) -> some View {
     if !report.squishSkipped.isEmpty {
       NoteCard(symbol: "square.on.square",
@@ -282,8 +286,10 @@ struct CommitSheet: View {
     Outcome(symbol: "arrow.uturn.backward", title: "Nothing more was changed",
             message: model.keepsQueue ? "Your queue is still here. Declined changes don't count toward the free limit."
                                       : "Declined changes don't count toward the free limit.")
+    beforeRows("Applied before that", report)
     pendingRows(report)
     leftoverRows(report)
+    heldBackRow
   }
 
   /// A change failed partway: what was applied, what wasn't, and the copies waiting next to their originals.
@@ -309,18 +315,23 @@ struct CommitSheet: View {
       .fixedSize(horizontal: false, vertical: true)
     }
     if reason == .needsFullAccess { FullAccessNotice() }
+    beforeRows("Applied before it stopped", report)
+    pendingRows(report)
+    refusalRows(CommitModel.refusals(in: report))
+    skippedRows(report)
+    leftoverRows(report)
+    heldBackRow
+  }
+
+  @ViewBuilder private func beforeRows(_ label: String, _ report: CommitReport) -> some View {
     let applied = appliedLines(report, savings: false)
     if !applied.isEmpty {
-      Block(label: "Applied before it stopped") {
+      Block(label: label) {
         RollGroup {
           ForEach(applied) { line in LineRow(symbol: line.symbol, text: line.text, emphasized: true) }
         }
       }
     }
-    pendingRows(report)
-    refusalRows(CommitModel.refusals(in: report))
-    skippedRows(report)
-    leftoverRows(report)
   }
 
   @ViewBuilder private func pendingRows(_ report: CommitReport) -> some View {

@@ -37,21 +37,24 @@ private struct SquishList: View {
     .navigationTitle("Squish")
     .safeAreaInset(edge: .bottom) {
       if !model.selectedItems.isEmpty {
-        Button {
-          Task {
-            let prepared = await model.prepareRun()
-            lastRun = prepared
-            run = prepared
+        VStack(spacing: Roll.Space.xs) {
+          FreeLimitLine(count: model.selectedItems.count, queue: SquishQueue.swipefileId)
+          Button {
+            Task {
+              let prepared = await model.prepareRun()
+              lastRun = prepared
+              run = prepared
+            }
+          } label: {
+            VStack(spacing: 1) {
+              Text(model.squishTitle).font(Roll.Typeface.headline)
+              Text("saves \(ByteFormat.about(model.selectedSavings))").font(Roll.Typeface.caption).opacity(0.75)
+            }
+            .padding(.vertical, Roll.Space.xxs)
           }
-        } label: {
-          VStack(spacing: 1) {
-            Text(model.squishTitle).font(Roll.Typeface.headline)
-            Text("saves \(ByteFormat.about(model.selectedSavings))").font(Roll.Typeface.caption).opacity(0.75)
-          }
-          .padding(.vertical, Roll.Space.xxs)
+          .buttonStyle(.roll(.primary, fullWidth: true))
+          .disabled(model.needsFullAccess)
         }
-        .buttonStyle(.roll(.primary, fullWidth: true))
-        .disabled(model.needsFullAccess)
         .padding(.horizontal, Roll.Space.page)
         .padding(.top, Roll.Space.l)
         .padding(.bottom, Roll.Space.xs)

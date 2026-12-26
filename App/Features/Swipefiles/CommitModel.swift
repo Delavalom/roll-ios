@@ -41,7 +41,8 @@ final class CommitModel {
 
   @ObservationIgnored private let app: AppModel
   @ObservationIgnored private var committer: PhotoKitCommitter?
-  /// What this sheet applied before Roll Pro was unlocked for the rest; every later report includes it.
+  /// What this sheet applied in runs before the current one (Roll Pro unlocked for the rest, or a retry); every later
+  /// report includes it.
   @ObservationIgnored private var earlier = CommitReport()
   @ObservationIgnored private var squishSeen: [String] = []
 
@@ -124,10 +125,14 @@ final class CommitModel {
   /// The paywall closed. Unlocked from a finished run: plan what it held back, right here. Closed without unlocking, a
   /// finished run stays on screen.
   func paywallClosed() async {
-    if let report {
+    switch phase {
+    case .done(let report), .cancelled(let report), .stopped(let report, _):
       guard isPro, heldBack > 0 else { return }
-      earlier = report
       heldBack = 0
+      // Copies still waiting next to their originals: planning those originals again would squish them twice.
+      guard report.pendingSquishCopies.isEmpty, report.squishSkipped.isEmpty, report.squishUnregistered.isEmpty else { return }
+      earlier = report
+    default: break
     }
     await load()
   }
@@ -137,14 +142,15 @@ final class CommitModel {
     phase = .applying
     let committer = app.makeCommitter(keep4K: keep4K, allowNetwork: allowNetwork)
     self.committer = committer
-    await run { [plan] progress in try await committer.apply(plan, progress: progress) }
+    await run(deletes: plan.deletes.count) { [plan] progress in try await committer.apply(plan, progress: progress) }
   }
 
   /// The report shown after a run (done, cancelled or stopped).
   var report: CommitReport? {
     switch phase {
     case .done(let r), .cancelled(let r), .stopped(let r, _): r
-    default: nil
+    // Planned again after an unlock, and closed or failed there: the first run still happened.
+    case .loading, .ready, .applying, .failed: earlier == CommitReport() ? nil : earlier
     }
   }
 
@@ -152,17 +158,16 @@ final class CommitModel {
   var keepsQueue: Bool { swipefileIds != [SquishQueue.swipefileId] }
 
   /// Planned deletes that didn't happen because the run stopped.
-  var deletesNotApplied: Int {
-    guard case .stopped(let report, _) = phase else { return 0 }
-    return max(0, plan.deletes.count + earlier.deleted.count - report.deleted.count)
-  }
+  private(set) var deletesNotApplied = 0
 
   /// After a declined squish prompt or a failure: ask again to delete the originals of the verified copies.
   func retrySquishDeletes() async {
     guard let report, phase != .applying, let committer, !report.pendingSquishCopies.isEmpty else { return }
     phase = .applying
     let pending = report.pendingSquishCopies
-    await run { [plan] _ in try await committer.retrySquishDeletes(pending, of: plan) }
+    earlier = report
+    earlier.pendingSquishCopies = []
+    await run(deletes: 0) { [plan] _ in try await committer.retrySquishDeletes(pending, of: plan) }
   }
 
   /// Removes squish copies the user doesn't want (a declined prompt) or that failed verification.
@@ -194,19 +199,23 @@ final class CommitModel {
     app.bumpLibrary()
   }
 
-  private func run(_ body: (@escaping @Sendable (CommitProgress) -> Void) async throws -> CommitOutcome) async {
+  /// `deletes`: how many this run was asked for.
+  private func run(deletes: Int, _ body: (@escaping @Sendable (CommitProgress) -> Void) async throws -> CommitOutcome) async {
     squishSeen = []
+    deletesNotApplied = 0
     let progress: @Sendable (CommitProgress) -> Void = { [weak self] update in
       Task { @MainActor in self?.show(update) }
     }
     do {
-      switch try await body(progress) {
-      case .applied(let report):
-        heldBack = await stillHeldBack()
-        phase = .done(earlier.followed(by: report))
+      let outcome = try await body(progress)
+      heldBack = await stillHeldBack()
+      switch outcome {
+      case .applied(let report): phase = .done(earlier.followed(by: report))
       case .cancelled(let report): phase = .cancelled(earlier.followed(by: report))
       }
     } catch let failure as CommitFailure {
+      heldBack = await stillHeldBack()
+      deletesNotApplied = max(0, deletes - failure.report.deleted.count)
       phase = .stopped(earlier.followed(by: failure.report), Self.reason(for: failure.underlying))
     } catch {
       phase = .failed("Photos couldn't make the change.")

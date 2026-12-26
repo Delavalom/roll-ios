@@ -59,6 +59,14 @@ struct FreeAllowanceTests {
     #expect(try await quota.allowance(for: ["p", "q"]) == FreeAllowance(remaining: 50, here: 50))
   }
 
+  /// Squish's queue belongs to its open sheet: what a killed app left in it isn't waiting anywhere someone can see.
+  @Test func aLeftoverSquishQueueClaimsNothingFromOtherPiles() async throws {
+    try await queue(["a"], in: CF.swipefile("p"))
+    try await queue(ids("v", 60), in: CF.swipefile(SheetQueues.squishId, .squish))
+    #expect(try await quota.allowance(for: ["p"]) == FreeAllowance(remaining: 50, here: 1))
+    #expect(try await quota.allowance(for: [SheetQueues.squishId]) == FreeAllowance(remaining: 50, here: 60, elsewhere: 1))
+  }
+
   @Test func theWords() {
     func says(_ remaining: Int, _ here: Int, _ elsewhere: Int = 0) -> [String?] {
       let a = FreeAllowance(remaining: remaining, here: here, elsewhere: elsewhere)
@@ -67,11 +75,11 @@ struct FreeAllowanceTests {
     #expect(says(50, 12) == ["38 free cleanups left", nil])
     #expect(says(50, 49) == ["1 free cleanup left", nil])
     #expect(says(50, 12, 8) == ["30 free cleanups left with 8 queued in other piles", nil])
-    #expect(says(50, 50) == ["No free cleanups left", "What you queued can go now. More than that needs Roll Pro."])
+    #expect(says(50, 50) == ["No free cleanups left", "These can go now. More than that needs Roll Pro."])
     #expect(says(50, 10, 40) == ["No free cleanups left", "Your piles share them, and 40 are queued in other piles."])
-    #expect(says(50, 51) == ["1 of these needs Roll Pro", "The first 50 can go now. The rest stay queued until you unlock it."])
-    #expect(says(0, 0) == ["No free cleanups left", "You can keep swiping. What you queue needs Roll Pro to be applied."])
-    #expect(says(0, 3) == ["All 3 of these need Roll Pro", "They stay queued until you unlock it."])
-    #expect(says(0, 1) == ["This one needs Roll Pro", "It stays queued until you unlock it."])
+    #expect(says(50, 51) == ["1 of these needs Roll Pro", "The first 50 can go now, the rest once you unlock it."])
+    #expect(says(0, 0) == ["No free cleanups left", "You can keep going. Applying more needs Roll Pro."])
+    #expect(says(0, 3) == ["All 3 of these need Roll Pro", "Your 50 free cleanups are used."])
+    #expect(says(0, 1) == ["This one needs Roll Pro", "Your 50 free cleanups are used."])
   }
 }

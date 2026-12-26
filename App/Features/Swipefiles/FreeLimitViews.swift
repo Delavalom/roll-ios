@@ -47,24 +47,61 @@ struct FreeLimitNotice: View {
   }
 }
 
-/// On the done screen: what the free limit held back, so a short "Deleted 50" never reads as photos being skipped.
+/// The same line above the button of a screen that marks photos some other way (Duplicates, Squish): how many free
+/// cleanups are left, or the notice once `count` uses them up.
+struct FreeLimitLine: View {
+  /// Photos marked on this screen, and the queue they go to.
+  let count: Int
+  let queue: String
+
+  @Environment(AppModel.self) private var app
+  @State private var allowance: FreeAllowance?
+  @State private var showingPaywall = false
+
+  var body: some View {
+    VStack(spacing: 0) {
+      if !app.entitlements.isPro, let allowance {
+        if allowance.left > 0 {
+          Text(allowance.title)
+            .font(Roll.Typeface.caption)
+            .foregroundStyle(.rollInk2)
+            .accessibilityIdentifier("swipe.freeLeft")
+        } else {
+          FreeLimitNotice(allowance: allowance) { showingPaywall = true }
+        }
+      }
+    }
+    .frame(maxWidth: .infinity)
+    .task(id: [count, app.libraryRevision]) {
+      guard var now = try? await app.quota.allowance(for: [queue]) else { return }
+      now.here = count
+      allowance = now
+    }
+    .sheet(isPresented: $showingPaywall) {
+      PaywallView(provider: app.entitlements, pitch: app.home.paywallPitch) { showingPaywall = false }
+    }
+  }
+}
+
+/// After a run: what the free limit held back, so a short "Deleted 50" never reads as photos being skipped.
 struct HeldBackNotice: View {
   let count: Int
-  /// The Squish screen's queue is emptied when its sheet closes, so nothing "stays queued" there.
-  let squish: Bool
+  /// The Squish screen's queue is emptied when its sheet closes, so nothing stays queued there.
+  let staysQueued: Bool
   let unlock: () -> Void
 
   var body: some View {
+    let one = count == 1
     Button(action: unlock) {
-      RollNotice(symbol: "lock.fill",
-                 title: squish ? "\(count.formatted()) \(count == 1 ? "wasn't" : "weren't") squished"
-                   : "\(count.formatted()) still queued",
-                 message: "\(count == 1 ? "It's" : "They're") past your \(FreeQuota.limit) free cleanups. "
-                   + "Unlock Roll Pro to \(squish ? "squish" : "apply") \(count == 1 ? "it" : "them").")
+      RollNotice(symbol: "lock.fill", title: "\(count.formatted()) more \(one ? "needs" : "need") Roll Pro",
+                 message: "\(one ? "It's" : "They're") past your \(FreeQuota.limit) free cleanups"
+                   + (staysQueued ? ", and \(one ? "stays" : "stay") queued until you unlock it."
+                     : ", so \(one ? "it wasn't" : "they weren't") squished."))
         .contentShape(RoundedRectangle(cornerRadius: Roll.Radius.card, style: .continuous))
     }
     .buttonStyle(PressScale())
     .accessibilityElement(children: .combine)
+    .accessibilityHint("Shows Roll Pro")
     .accessibilityIdentifier("commit.heldBack")
   }
 }

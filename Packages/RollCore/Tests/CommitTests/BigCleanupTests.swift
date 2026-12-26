@@ -47,5 +47,9 @@ struct BigCleanupTests {
     #expect(both.addedToAlbums == ["Trip": ["x", "y"], "Dogs": ["z"]])
     #expect(both.quotaSpent == 1)
     #expect(CommitReport().followed(by: pro) == pro)
+
+    free.squishFailures = [SquishFailure(assetID: "v", error: TestError()), SquishFailure(assetID: "w", error: TestError())]
+    pro.squishFailures = [SquishFailure(assetID: "v", error: TestError())]
+    #expect(free.followed(by: pro).squishFailures.map(\.assetID) == ["w", "v"], "tried again: one answer, not two")
   }
 }

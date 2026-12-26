@@ -43,7 +43,7 @@ final class FreeLimitFlowTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Deleted 3"].waitForExistence(timeout: 30))
     let held = app.buttons["commit.heldBack"]
     XCTAssertTrue(held.waitForExistence(timeout: 10), "the done screen hides what was held back")
-    XCTAssertTrue(held.label.contains("2 still queued"), held.label)
+    XCTAssertTrue(held.label.contains("2 more need Roll Pro"), held.label)
     shot("limit-4-done")
 
     // Closing the paywall keeps the done screen.
