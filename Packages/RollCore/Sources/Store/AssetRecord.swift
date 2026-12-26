@@ -40,8 +40,10 @@ public struct AssetRecord: Codable, Sendable, Equatable, Identifiable, Fetchable
   /// guard sits 4% under the request. The small local previews (median 120 px, device QA) stay far below it.
   public static let minimumGroupingSide = 288
 
-  /// Whether the row may join duplicate and similar-shot groups (analysed from at least `minimumGroupingSide` px).
-  public var groupable: Bool { (previewSide ?? 0) >= Self.minimumGroupingSide }
+  /// Whether the row may join duplicate and similar-shot groups: analysed as the photo is now, from at least
+  /// `minimumGroupingSide` px. An edited photo keeps its old hash and print until it's analysed again (`signalsDone` is
+  /// 0 meanwhile): grouped by them, the edit would be offered for deletion as a copy of the unedited photo.
+  public var groupable: Bool { signalsDone && (previewSide ?? 0) >= Self.minimumGroupingSide }
 
   public var id: String
   public var mediaType: Int

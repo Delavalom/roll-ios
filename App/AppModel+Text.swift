@@ -36,7 +36,7 @@ extension AppModel {
         QARuntime.shared?.log.write("text_pass", ["state": .string("stopped"), "ms": .double(ms)])
       }
       #endif
-      if report != nil { self.bumpLibrary() }
+      if let report, report.read > 0 { self.bumpLibrary() }
       // Scene tags last: search reads them again after each commit (`RankingChanges.tagGeneration`), no bump needed.
       guard FindConfig.shipping.tags, report != nil, self.textGeneration == generation else { return }
       #if DEBUG

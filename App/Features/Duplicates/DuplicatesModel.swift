@@ -34,7 +34,8 @@ final class DuplicatesModel {
     queued = Set(((try? await app.repositories.queued(for: swipefileId)) ?? []).map(\.assetId))
   }
 
-  /// "Delete N others": queues everyone but `keeper`.
+  /// "Delete N others": queues everyone but `keeper`. Home doesn't count the hidden queues, so nothing there changes
+  /// until the queue is applied.
   func deleteOthers(in group: DuplicateGroup, keeping keeper: String) async {
     do {
       try await DuplicateReview.queue(group, keeper: keeper, repositories: app.repositories)
@@ -42,13 +43,11 @@ final class DuplicatesModel {
       message = "That group couldn't be queued."
     }
     await load()
-    app.bumpLibrary()
   }
 
   func keepAll(in group: DuplicateGroup) async {
     try? await DuplicateReview.unqueue(group, repositories: app.repositories)
     await load()
-    app.bumpLibrary()
   }
 
   func bytes(of ids: [String]) async -> Int64 {

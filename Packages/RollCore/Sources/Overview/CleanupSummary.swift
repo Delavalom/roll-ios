@@ -125,15 +125,17 @@ public struct CleanupSummary: Sendable, Equatable {
 
   public func groups(_ kind: DuplicateGroup.Kind) -> [DuplicateGroup] { groups.filter { $0.kind == kind } }
 
-  /// Pure: builds the summary from live records and `DuplicateGrouper` groups (ids not in `records` are dropped,
-  /// and a group left with fewer than 2 members is dropped). `squishExcluding` are ids Squish won't offer (copies Roll
+  /// Pure: builds the summary from live records and `DuplicateGrouper` groups (ids not in `records`, or edited since and
+  /// not analysed again, are dropped, and so is a group left with fewer than 2 members). `pictures`
+  /// (`GroupedLibrary`): what the members looked like when grouped; one that looks different now is dropped too. `squishExcluding` are ids Squish won't offer (copies Roll
   /// made, remembered refusals); they add no squish savings. `probedVideos` are the videos whose format passed Squish's
   /// probe (`Repositories.passedVideoProbes`): any other video adds no squish savings, on this iPhone or in iCloud (it
   /// may be Dolby Vision); it still counts in full when it's a deletion candidate. nil treats every video as probed
   /// (pure tests and previews only; `CleanupScanner` always passes the Store's set). `videoFacts`
   /// (`Repositories.videoProbeFacts`) plan probed videos by what their file measured, so an already compact one adds
   /// no squish savings.
-  public static func make(records: [AssetRecord], groups rawGroups: [[String]], queuedAssetIds: [String] = [],
+  public static func make(records: [AssetRecord], groups rawGroups: [[String]],
+                          pictures: [String: GroupedLibrary.Picture] = [:], queuedAssetIds: [String] = [],
                           swipefileCount: Int = 0, squishExcluding: Set<String> = [],
                           probedVideos: Set<String>? = nil,
                           videoFacts: [String: VideoProbeFacts] = [:]) -> CleanupSummary {
@@ -153,7 +155,9 @@ public struct CleanupSummary: Sendable, Equatable {
 
     var others: [DuplicateGroup.Kind: [AssetRecord]] = [:]
     for raw in rawGroups {
-      let members = raw.compactMap { byId[$0] }
+      let members = raw.compactMap { byId[$0] }.filter { member in
+        member.groupable && (pictures[member.id].map { $0 == GroupedLibrary.Picture(member) } ?? true)
+      }
       guard members.count >= 2 else { continue }
       let keeperId = KeeperPolicy.keeper(members)
       let keeper = members.first { $0.id == keeperId }!
@@ -219,7 +223,7 @@ public struct CleanupSummary: Sendable, Equatable {
 
 /// Reads the Store and builds a `CleanupSummary`, in two parts with different costs:
 /// - `groups()` reads every live row with its feature print (about 3 KB each) and runs `DuplicateGrouper` (each print
-///   decoded at most once). Run it when indexing finishes, or now and then while it runs.
+///   decoded at most once). The app goes through `HomeScan`, which runs it only when a grouping input changed.
 /// - `scan(groups:)` reads the slim rows (`liveAssetsSlim`, no prints) and does the totals, reusing earlier groups.
 ///   Ids that left the library since the groups were made are dropped.
 public struct CleanupScanner: Sendable {
@@ -233,17 +237,30 @@ public struct CleanupScanner: Sendable {
   }
 
   /// Duplicate groups over the live library (ids, in `DuplicateGrouper` order).
-  public func groups() async throws -> [[String]] {
-    // Only rows analysed from images big enough to compare (`AssetRecord.groupable`).
+  public func groups() async throws -> [[String]] { try await grouped().ids }
+
+  /// `groups()`, with what each member looked like.
+  func grouped() async throws -> GroupedLibrary {
+    // Only rows analysed as they are now, from images big enough to compare (`AssetRecord.groupable`).
     let records = try await repositories.liveAssets().filter(\.groupable)
     // A squished copy looks like a duplicate of its original: copies Roll made are never grouped.
     let copies = try await repositories.journaledCopyIDs()
-    return DuplicateGrouper.groups(records: records, excluding: copies, prepare: FeaturePrints.decode,
-                                   distance: { $0.distance(to: $1) })
+    let ids = DuplicateGrouper.groups(records: records, excluding: copies, prepare: FeaturePrints.decode,
+                                      distance: { $0.distance(to: $1) })
+    return GroupedLibrary(ids: ids, records: records)
   }
 
   /// The totals over the slim rows, with `groups` from an earlier `groups()`.
   public func scan(groups: [[String]]) async throws -> CleanupSummary {
+    try await scan(groups: groups, pictures: [:])
+  }
+
+  /// The same over groups that may be older than the Store.
+  func scan(_ library: GroupedLibrary) async throws -> CleanupSummary {
+    try await scan(groups: library.ids, pictures: library.pictures)
+  }
+
+  private func scan(groups: [[String]], pictures: [String: GroupedLibrary.Picture]) async throws -> CleanupSummary {
     let records = try await repositories.liveAssetsSlim()
     let facts = try await repositories.videoProbeFacts()
     let copies = try await repositories.journaledCopyIDs()
@@ -252,7 +269,7 @@ public struct CleanupScanner: Sendable {
     for swipefile in swipefiles where !SystemSwipefile.isHidden(swipefile) {
       queued += try await repositories.queued(for: swipefile.id).map(\.assetId)
     }
-    return .make(records: records, groups: groups, queuedAssetIds: queued,
+    return .make(records: records, groups: groups, pictures: pictures, queuedAssetIds: queued,
                  swipefileCount: swipefiles.filter { !SystemSwipefile.isHidden($0) }.count,
                  squishExcluding: copies.union(try await repositories.activeSquishRefusals().map(\.assetId))
                    .union(try await repositories.openJournalAssetIDs()),
@@ -263,9 +280,9 @@ public struct CleanupScanner: Sendable {
 /// Swipefiles the app keeps for itself (ids starting with `__`), hidden from the swipefile list.
 public enum SystemSwipefile {
   /// Decisions queued from the Duplicates screen (spec §6).
-  public static let duplicatesId = "__duplicates__"
+  public static let duplicatesId = DuplicateQueues.duplicatesId
   /// Decisions queued from the Similar shots screen.
-  public static let similarShotsId = "__similar__"
+  public static let similarShotsId = DuplicateQueues.similarShotsId
 
   public static func isHidden(_ swipefile: SwipefileRecord) -> Bool { swipefile.id.hasPrefix("__") }
 }

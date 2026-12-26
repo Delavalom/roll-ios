@@ -79,11 +79,14 @@ extension Repositories {
       .deleteAll(db) > 0
   }
 
-  /// Decisions waiting to be applied: not applied yet and not "keep".
+  /// Decisions waiting to be applied: not applied yet and not "keep". The two duplicate queues leave out a photo edited
+  /// since it was queued: it may be no copy of anything now.
   public func queued(for swipefileId: String) async throws -> [DecisionRecord] {
-    try await database.writer.read { db in
+    let duplicates = DuplicateQueues.ids.contains(swipefileId)
+    return try await database.writer.read { db in
       try DecisionRecord
         .filter(Column("swipefileId") == swipefileId && Column("applied") == false && Column("verdict") != Verdict.keep.rawValue)
+        .filter(sql: duplicates ? Self.notEditedSinceQueued : "1")
         .order(Column("decidedAt"), Column("assetId"))
         .fetchAll(db)
     }

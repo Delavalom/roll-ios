@@ -39,6 +39,7 @@ public struct Repositories: Sendable {
   /// Writes the Vision signal columns for each id, in one transaction, and nothing else:
   /// `embedded`, `deleted` and the library metadata are never touched. Unknown ids are ignored.
   /// Safe to call at any cadence, and safe after `resetEmbedded()`: re-embedding never erases signals.
+  /// An edited photo's queued duplicate deletes go in the same transaction (`unqueueEditedDuplicate`).
   public func commitSignals(_ updates: [SignalFields]) async throws {
     guard !updates.isEmpty else { return }
     try await database.writer.write { db in
@@ -49,6 +50,7 @@ public struct Repositories: Sendable {
         WHERE id = :id
         """)
       for u in updates {
+        try Self.unqueueEditedDuplicate(db, id: u.id)
         try statement.execute(arguments: [
           "id": u.id, "signalsDone": u.signalsDone, "blur": u.blur, "aesthetic": u.aesthetic,
           "isUtility": u.isUtility, "sensitive": u.sensitive, "phash": u.phash.map { Int64(bitPattern: $0) },
@@ -108,18 +110,6 @@ public struct Repositories: Sendable {
     // A cloud-only row with a local preview can still be embedded from that preview without the network.
     if !includingCloudOnly { sql += " AND (cloudOnly = 0 OR source IS NOT NULL)" }
     return sql
-  }
-
-  /// Records the result of checking whether the originals of `ids` are on the device (`AssetRecord.locality`). Nothing
-  /// else changes. Unknown ids are ignored.
-  public func setOriginalLocal(_ ids: [String], local: Bool) async throws {
-    guard !ids.isEmpty else { return }
-    try await database.writer.write { db in
-      for start in stride(from: 0, to: ids.count, by: Self.batchSize) {
-        let batch = Array(ids[start..<min(start + Self.batchSize, ids.count)])
-        _ = try AssetRecord.filter(keys: batch).updateAll(db, Column("originalLocal").set(to: local))
-      }
-    }
   }
 
   /// Live photos without a looked-up file type that are at least `minPixels` and have none of `excludingSubtypes`,
@@ -279,9 +269,8 @@ public struct Repositories: Sendable {
   /// `liveAssets()` without the feature prints (each about 3 KB; `featurePrint` is nil): enough for totals, sizes and
   /// squish candidates. Only duplicate grouping needs the prints.
   public func liveAssetsSlim() async throws -> [AssetRecord] {
-    let columns = Self.allColumns.map { $0 == "featurePrint" ? "NULL AS featurePrint" : $0 }.joined(separator: ", ")
-    return try await database.writer.read { db in
-      try AssetRecord.fetchAll(db, sql: "SELECT \(columns) FROM asset WHERE deleted = 0 ORDER BY created DESC, id")
+    try await database.writer.read { db in
+      try AssetRecord.fetchAll(db, sql: "SELECT \(Self.slimColumns) FROM asset WHERE deleted = 0 ORDER BY created DESC, id")
     }
   }
 

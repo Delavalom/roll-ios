@@ -23,9 +23,11 @@ public actor LocalityScanner {
     /// No answer, including `timedOut`.
     public var unanswered: Int
     public var timedOut: Int
-    public init(checked: Int, local: Int, iCloud: Int, unanswered: Int, timedOut: Int = 0) {
+    /// Answers that differ from what was stored (a first answer does): the only ones written.
+    public var changed: Int
+    public init(checked: Int, local: Int, iCloud: Int, unanswered: Int, timedOut: Int = 0, changed: Int = 0) {
       self.checked = checked; self.local = local; self.iCloud = iCloud; self.unanswered = unanswered
-      self.timedOut = timedOut
+      self.timedOut = timedOut; self.changed = changed
     }
   }
 
@@ -52,8 +54,8 @@ public actor LocalityScanner {
 
   public func scan(_ candidateIDs: [String]) async throws -> Result {
     let now = ContinuousClock.now
-    let records = try await repositories.assets(ids: Array(Set(candidateIDs)))
-      .filter { record in tried[record.id].map { now - $0 >= recheckAfter } ?? true }
+    let due = Set(candidateIDs).filter { id in tried[id].map { now - $0 >= recheckAfter } ?? true }
+    let records = try await repositories.assetsSlim(ids: Array(due))
     func largestFirst(_ a: AssetRecord, _ b: AssetRecord) -> Bool { (a.estBytes, b.id) > (b.estBytes, a.id) }
     let ordered = records.filter { $0.originalLocal == nil }.sorted(by: largestFirst)
       + records.filter { $0.originalLocal != nil }.sorted(by: largestFirst)
@@ -79,9 +81,9 @@ public actor LocalityScanner {
       case nil: unanswered += 1
       }
     }
-    try await repositories.setOriginalLocal(local, local: true)
-    try await repositories.setOriginalLocal(iCloud, local: false)
+    let changed = try await repositories.setOriginalLocal(local, local: true)
+      + repositories.setOriginalLocal(iCloud, local: false)
     return Result(checked: checked, local: local.count, iCloud: iCloud.count, unanswered: unanswered,
-                  timedOut: timedOut)
+                  timedOut: timedOut, changed: changed)
   }
 }

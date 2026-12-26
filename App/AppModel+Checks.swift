@@ -57,6 +57,7 @@ extension AppModel {
       QARuntime.shared?.log.write("locality_scan", [
         "candidates": .int(outcome.candidates), "checked": .int(outcome.locality.checked),
         "local": .int(outcome.locality.local), "iCloud": .int(outcome.locality.iCloud),
+        "changed": .int(outcome.locality.changed),
         "unanswered": .int(outcome.locality.unanswered), "timedOut": .int(outcome.locality.timedOut),
         "formats": .int(outcome.formats.recorded), "rounds": .int(outcome.rounds), "ms": .int(ms),
       ])
@@ -68,7 +69,8 @@ extension AppModel {
   /// Probes local big videos' formats so Squish and Home's savings leave Dolby Vision (and ProRes/Log) out.
   func screenSquishFormats() async {
     guard environment.isLive, access == .full || access == .limited else { return }
-    // Passes change Home's squish savings too, so refresh either way (Home rescans are throttled).
-    if (try? await squishScreen.run()) != nil { bumpLibrary() }
+    // Passes change Home's squish savings too, not only refusals. One that threw may have stored some results.
+    let screening = try? await squishScreen.screen()
+    if screening?.recorded != 0 { bumpLibrary() }
   }
 }
