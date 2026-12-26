@@ -20,16 +20,22 @@ public struct LivingAlbumInbox: Sendable, Equatable {
   }
 
   public private(set) var items: [Item] = []
+  /// Saved search → photos the person has acted on since launch. An offer computed before they answered can arrive
+  /// after it; the Store's decisions cover every later one.
+  private var settled: [String: Set<String>] = [:]
 
   public init(items: [Item] = []) { self.items = items }
 
   /// Records the latest offer for `saved`: replaces its earlier one in place, or appends; an empty offer removes it.
+  /// Photos already acted on are left out.
   public mutating func receive(_ offer: LivingAlbum.Offer, for saved: SavedSearchRecord) {
-    let item = Item(savedSearchId: saved.id, albumName: saved.albumName, query: saved.query, ids: offer.ids,
+    let done = settled[saved.id] ?? []
+    let ids = offer.ids.filter { !done.contains($0) }
+    let item = Item(savedSearchId: saved.id, albumName: saved.albumName, query: saved.query, ids: ids,
                     watermark: offer.watermark)
     if let i = items.firstIndex(where: { $0.savedSearchId == saved.id }) {
-      if offer.ids.isEmpty { items.remove(at: i) } else { items[i] = item }
-    } else if !offer.ids.isEmpty {
+      if ids.isEmpty { items.remove(at: i) } else { items[i] = item }
+    } else if !ids.isEmpty {
       items.append(item)
     }
   }
@@ -41,12 +47,16 @@ public struct LivingAlbumInbox: Sendable, Equatable {
 
   public func item(_ savedSearchId: String) -> Item? { items.first { $0.savedSearchId == savedSearchId } }
 
-  /// The person acted on the offer (added some or all, or "Not now"): it leaves the inbox, and its watermark is what
-  /// to store so the same photos aren't offered again.
+  /// The person acted on the photos they were `shown` (added some or all, or "Not now"): those leave the inbox.
+  /// Returns the watermark to store, or nil when the offer grew while they were looking: the photos they haven't seen
+  /// stay offered, and the watermark waits for them.
   @discardableResult
-  public mutating func resolve(_ savedSearchId: String) -> Item? {
+  public mutating func resolve(_ savedSearchId: String, shown: [String]) -> Int64? {
+    settled[savedSearchId, default: []].formUnion(shown)
     guard let i = items.firstIndex(where: { $0.savedSearchId == savedSearchId }) else { return nil }
-    return items.remove(at: i)
+    let seen = Set(shown)
+    items[i].ids.removeAll { seen.contains($0) }
+    return items[i].ids.isEmpty ? items.remove(at: i).watermark : nil
   }
 }
 

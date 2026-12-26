@@ -51,7 +51,7 @@ private final class StageLog: Sendable {
 /// Plain deletes and album moves aren't part of these tests.
 private struct NoOpCommitLibrary: CommitLibrary {
   func delete(_ ids: [String]) async throws {}
-  func addToAlbum(named name: String, _ ids: [String]) async throws {}
+  func addToAlbum(named name: String, _ ids: [String]) async throws -> AlbumAdd { AlbumAdd() }
 }
 
 private struct NotPro: ProStatus {

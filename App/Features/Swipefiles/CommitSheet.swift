@@ -224,6 +224,9 @@ struct CommitSheet: View {
       lines.append(AppliedLine(symbol: "rectangle.stack.badge.plus",
                                text: "Added \(report.addedToAlbums[name]?.count ?? 0) to \(name)"))
     }
+    for name in report.alreadyInAlbums.keys.sorted() {
+      lines.append(AppliedLine(symbol: "checkmark", text: "\(report.alreadyInAlbums[name]?.count ?? 0) already in \(name)"))
+    }
     if !report.squished.isEmpty {
       let saved = savings ? " · saved \(ByteFormat.about(report.estimatedSquishSavings))" : ""
       lines.append(AppliedLine(symbol: "film.stack", text: "Squished \(report.squished.count.formatted())\(saved)"))
