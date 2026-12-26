@@ -88,7 +88,7 @@ let package = Package(
     .testTarget(name: "SignalsTests", dependencies: ["Signals"], resources: [.copy("Resources")]),
     .testTarget(name: "LibraryTests", dependencies: ["Library"]),
     .testTarget(name: "IndexerTests", dependencies: ["Indexer", "Library", "Signals", "Store", "Embedding"]),
-    .testTarget(name: "RankingTests", dependencies: ["Ranking", "Store", "Embedding", "Places"]),
+    .testTarget(name: "RankingTests", dependencies: ["Ranking", "Store", "Embedding", "Places", "Commit"]),
     .testTarget(name: "PlacesTests", dependencies: ["Places"]),
     .testTarget(name: "CommitTests", dependencies: ["Commit", "Store", "Entitlements"]),
     .testTarget(name: "MemoriesTests", dependencies: ["Memories"]),

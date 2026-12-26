@@ -10,6 +10,9 @@ enum Fixtures {
                 sensitive: nil, phash: nil, featurePrint: nil, deleted: false)
   }
 
+  /// Analysed photos: the only ones the text and tag passes read, and so the only ones that keep words or labels.
+  static func analysed(_ ids: String...) -> [AssetRecord] { ids.map { asset($0, signalsDone: true) } }
+
   static func swipefile(_ id: String = "sf1") -> SwipefileRecord {
     SwipefileRecord(id: id, name: "Memes", kind: .custom, preset: nil, prompts: ["a meme", "reaction image"],
                     examples: [], action: .delete, albumName: nil, classifier: nil, swipesSinceTrain: 0, created: 100)

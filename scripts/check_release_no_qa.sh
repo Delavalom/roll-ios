@@ -49,7 +49,7 @@ needles=(
   # Launch arguments.
   "-QAAlbum" "-QAMetrics" "-QAPauseBeforeSquishDelete" "-QAFakeAvailableBytes" "-QAThumbProbe" "-QAFindExport" "-QAExhaustFreeQuota"
   "-QADolbyVisionExperiment" "-QAMemoryReel" "-QAMemoryReelSeconds" "-QARestock" "-QASquishStartEmpty" "-RCTestStore" "-UITestStubEmbedder" "-UITestSkipPaywall" "-UITestResetState"
-  "-UITestOpen" "-UITestTab" "-UITestHoldModel"
+  "-UITestOpen" "-UITestTab" "-UITestHoldModel" "-UITestLocalPlan"
   # Fixed QA text, files and accessibility identifiers. (Not a bare "RCTestStore": RevenueCat itself has
   # @objc(RCTestStore). The Test Store key is checked in Info.plist below.)
   "QA scope" "metrics.jsonl" "thumb-request.txt" "Find export (QA)" "qa.continueDelete" "com.delavalom.roll.qa" "qa-restock" "qa.restock" "QA restock"

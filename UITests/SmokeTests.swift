@@ -15,6 +15,7 @@ final class SmokeTests: XCTestCase {
   @MainActor
   func testLaunches() {
     let app = XCUIApplication()
+    app.launchArguments += ["-UITestSkipPaywall"]  // no test argument would mean the production key on an iPhone
     app.launch()
     XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
   }

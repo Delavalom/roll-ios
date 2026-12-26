@@ -1,3 +1,4 @@
+import Commit
 import Entitlements
 import Ranking
 import SwiftUI
@@ -6,21 +7,20 @@ import SwiftUI
 /// later, never added silently), "Make a video" (behind `Features.memoryVideos`), and Done.
 struct AlbumCreatedView: View {
   let model: AlbumMakerModel
-  let album: String
-  let added: Int
+  let outcome: AlbumOutcome
   let done: () -> Void
 
   @State private var video: VideoRequest?
 
   var body: some View {
-    Outcome(ring: true, title: title, message: message)
+    Outcome(ring: true, title: outcome.title, message: outcome.message)
       .accessibilityIdentifier("album.created")
     if !model.added.isEmpty { ThumbFanRow(ids: Array(model.added.prefix(12))) }
     keepUpdated
     VStack(alignment: .leading, spacing: Roll.Space.xs) {
       if Features.memoryVideos, model.added.count >= 2 {
         Button("Make a video", systemImage: "film") {
-          video = VideoRequest(ids: model.added, title: album)
+          video = VideoRequest(ids: model.added, title: outcome.album)
         }
         .buttonStyle(.roll(.secondary, fullWidth: true))
         .labelStyle(.titleAndIcon)
@@ -32,15 +32,6 @@ struct AlbumCreatedView: View {
     .sheet(item: $video) { MemoryVideoView(request: $0) }
   }
 
-  private var title: String {
-    guard added > 0 else { return "Already in “\(album)”" }
-    return "Added \(added.formatted()) \(added == 1 ? "photo" : "photos") to “\(album)”"
-  }
-
-  private var message: String {
-    added > 0 ? "The album is in Photos on this iPhone." : "Every photo you picked was already in this album."
-  }
-
   @ViewBuilder private var keepUpdated: some View {
     switch model.keepUpdated {
     case .available:
@@ -49,7 +40,7 @@ struct AlbumCreatedView: View {
       } label: {
         RollNotice(symbol: "arrow.triangle.2.circlepath",
                    title: model.savingKeep ? "Saving…" : "Keep this album updated",
-                   message: "When new photos match “\(model.draft.query ?? album)”, Roll shows them to you first. Nothing is added without you.")
+                   message: "When new photos match “\(model.draft.query ?? outcome.album)”, Roll shows them to you first. Nothing is added without you.")
           .contentShape(RoundedRectangle(cornerRadius: Roll.Radius.card, style: .continuous))
       }
       .buttonStyle(PressScale())

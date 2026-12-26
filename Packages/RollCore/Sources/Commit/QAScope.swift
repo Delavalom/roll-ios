@@ -158,9 +158,9 @@ struct QAGatedCommitLibrary: CommitLibrary {
     try await base.delete(ids)
   }
 
-  func addToAlbum(named name: String, _ ids: [String]) async throws {
+  func addToAlbum(named name: String, _ ids: [String]) async throws -> AlbumAdd {
     try await gate.check(ids, for: .addToAlbum)
-    try await base.addToAlbum(named: name, ids)
+    return try await base.addToAlbum(named: name, ids)
   }
 }
 

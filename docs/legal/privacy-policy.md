@@ -26,9 +26,13 @@ shrink ("squish"), and find the photos you describe (Find). All of that analysis
   library (the location your camera saved with it, if any). Place names come from a list of places built into the app
   (from GeoNames), so Roll works out which city or country a photo is in on your iPhone, without looking anything up
   online. Roll doesn't use Location Services and never asks where you are now.
-- If you use iCloud Photos, Roll may ask Photos to download the full-size original of an item from your own iCloud
-  Photos library so it can be analyzed or squished. That download is between your device and Apple, as part of
-  iCloud Photos.
+- If you use iCloud Photos, some of your photos may only be in iCloud. Roll checks that you are on Wi-Fi, then
+  downloads from your own iCloud Photos library, only in these cases. Without asking first: to show you a photo in a
+  swipe pile (or one of the next few) when your iPhone has no image of it, and to show you a photo full screen when
+  your iPhone only has a small image of it. Only if you turn it on: to analyze photos from their originals while your
+  iPhone is charging ("Improve with iCloud originals"), and to squish an original that is only in iCloud. For a
+  squish, Roll checks for Wi-Fi when you start: if you leave Wi-Fi before it is done, it can go on over mobile data.
+  These downloads are between your device and Apple, as part of iCloud Photos.
 
 ## What Roll stores on your iPhone
 
@@ -41,7 +45,9 @@ Roll keeps its working data in the app's own private storage on your iPhone:
 - the albums you ask Roll to keep up to date: the search and the album name;
 - your swipefiles: their names, the descriptions you type, your swipe decisions, and small models trained on your
   device from those decisions;
-- a record of squishes in progress, so an interrupted squish can be finished or undone;
+- a record of your squishes (which item, which copy, when, and both file sizes), so an interrupted squish can be
+  finished or undone and Roll doesn't offer to squish its own copies. Until about 30 days after a squish is done, it
+  also holds the dates, place and albums of both, used to check the copy against the original;
 - a count of the cleanups you have used on the free tier;
 - how many days in a row you went through "On this day";
 - while the "On this day" widget is on your Home Screen, small copies of up to 7 photos you marked as favorites (one per
@@ -54,11 +60,20 @@ the image fingerprints, photo locations, words, scene labels, your swipefiles an
 excluded, so if you back up your iPhone to iCloud or to a computer, it is included in that backup, which is stored
 by Apple or on your computer and not by us.
 
+When a photo or video leaves your library, or you give Roll limited access that leaves it out, Roll removes its AI
+embedding, words and scene labels. It keeps the rest for about 30 days, because a photo can come back from Recently
+Deleted. After that, the next time you open Roll and it reads your library, it clears where and when the photo was
+taken, its image fingerprints, its scores and everything else in the index about it. What stays is its identifier,
+whether it was a photo or a video, the day it went, your swipe decisions, the small models trained from them, and the
+record of its squish if there was one. A backup made before then keeps what it held. If you turn off Roll's photo
+access completely, Roll keeps what it stored until you turn it on again or delete the app.
+
 Everything Roll stores is deleted when you delete the app.
 
 ## Network connections Roll makes
 
-Roll connects to the internet for two things only.
+Roll connects to the internet for two things only. (Downloads from your own iCloud Photos library, described above, are
+made by Apple's Photos.)
 
 **Downloading the AI model.** The first time Roll needs its AI model, it downloads the model files from Hugging Face
 (huggingface.co), which may serve them through its content delivery network. It downloads them again when an app update
@@ -115,8 +130,11 @@ Questions about this policy: {{CONTACT_EMAIL}}
 Source notes (for maintainers; delete when publishing):
 - On-device analysis, no photo upload: AGENTS.md rule "No network except the model download (ModelInstall's
   BackgroundTransport) and RevenueCat. No analytics SDKs."; App/PrivacyInfo.xcprivacy declares no tracking and no collected data.
-- iCloud originals: PHImageRequestOptions.isNetworkAccessAllowed in Library/PhotoLibrary.swift and
-  Squish/ReplaceFlow.swift.
+- iCloud downloads: every path is listed in PRODUCT_GUARDRAILS.md ("Download from iCloud only in these cases").
+  "Make a video" can download too, but ships off (Features.memoryVideos): add it here before turning it on.
+- Photos that left the library: Store/Repositories+Forget.swift, run by the full sync (Indexer/Indexer+Forget.swift);
+  rule and guards in docs/data-rules/deleted-photos.md. Words and labels go by trigger (Schema v10, v12), vectors by
+  Indexer.purgeDeletedVectors, events by the next event pass (Repositories.replaceEvents).
 - Storage: Store/Database.swift (Application Support/Roll/roll.sqlite, NOT excluded from backup; tables asset with
   featurePrint, swipefile with prompts and classifier, decision, quota, squishJournal, squishRefusal).
   Store/VectorStore.swift (Application Support/Roll/Index, isExcludedFromBackup = true).

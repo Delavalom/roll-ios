@@ -16,6 +16,22 @@ a feed or a backup service.
   Allow, nothing is deleted. [SwipeReviewView, CommitSheet, ReplaceFlow]
 - **Keep deletes recoverable.** Deleted items go to Recently Deleted for 30 days, and the app says so. Space is
   freed only once that is emptied. [CommitSheet, ReplaceFlow.swift]
+- **Forget deleted photos.** 30 days after a photo leaves the library, the next full sync clears everything Roll stored
+  about it except its identifier, its kind, the day it went, the decisions and the squish record.
+  [docs/data-rules/deleted-photos.md]
+- **Download from iCloud only in these cases**, always from the person's own library, after checking for Wi-Fi
+  (or a cable; Low Data Mode doesn't stop the ones marked *):
+  1. *A swipe card (the top one and the next three) with no image at all on the iPhone. No opt-in.
+     [Library/CardImage.swift `CardImageRequest.card`, Features/Swipefiles/CardImages.swift]
+  2. *A photo opened full screen, from a pile or from Ask, when the local image is under 1,000 px. No opt-in.
+     [`CardImageRequest.fullScreen`, Features/Swipefiles/CardView.swift `FullScreenPhoto`]
+  3. "Improve with iCloud originals", off by default, only while charging: photos analyzed from a small preview, then
+     words not read yet. [AppModel+Checks.swift `refreshUpgrade`, Indexer, TextIndexer]
+  4. *Squish with "Allow iCloud downloads (Wi-Fi)" on, off by default. Wi-Fi is checked when the run is prepared, not
+     again per item, so a run that leaves Wi-Fi goes on over mobile data. [SquishModel, Squish/ReplaceFlow.swift]
+  5. *"Make a video", which ships off. [Shared/Features.swift, Features/Memories/PhotoKitReelSource.swift]
+
+  A new path is added here and to the privacy policy in the same PR.
 - **Keep one shot of each duplicate group.** The commit planner drops a delete that would remove every shot in a
   group. [Commit/CommitPlanner.swift `protecting:`]
 - **Squish safely.** A smaller copy is verified before its original is touched. The copy keeps the date, location,
@@ -39,9 +55,10 @@ a feed or a backup service.
 - **Ask for a rating rarely.** iOS's own prompt, only on the done screen of a cleanup that worked (10 items or more,
   nothing failed, no Roll Pro notice), once per version and at most every 120 days. Never in onboarding, and never
   "are you happy?" first. [founder 2026-12-26, Overview/RatingAsk.swift]
-- **Say sizes as "about X"**, for photos and videos only, and only what's on this iPhone (iCloud-only originals
-  are counted separately). The paywall repeats the taste scan's or Home's own number, never a new one.
-  [ADR-0002, TasteScanModel, Overview/PaywallPitch.swift]
+- **Say sizes as "about X"**, for photos and videos only, and say which bytes they count. What Roll offers to free is
+  only what's on this iPhone; originals in iCloud and ones not checked yet are named apart, and "in iCloud" is said
+  only of originals that were checked. The paywall repeats the taste scan's or Home's own number, never a new one.
+  [ADR-0002, docs/data-rules/home-card-sizes.md, Overview/SizeWording.swift, TasteScanModel, Overview/PaywallPitch.swift]
 - **Charge once.** Roll Pro is a one-time purchase: pay once, keep it, restore it with the same Apple Account. No
   subscription, nothing renews. [founder decision 2026-11-10; the one-time paywall change]
 
@@ -49,7 +66,7 @@ a feed or a backup service.
 
 - **Upload photos, videos, thumbnails, embeddings or the words you type.** It has no server of its own.
 - **Make network calls except two:** the model download from Hugging Face and RevenueCat for the Roll Pro purchase.
-  [AGENTS.md Rules] (iCloud originals come from Apple's Photos framework on request.)
+  [AGENTS.md Rules] (iCloud downloads are made by Apple's Photos framework, only in the cases listed above.)
 - **Run analytics, ads or tracking SDKs, or have accounts.** RevenueCat gets no custom user ID and no attributes.
   [privacy policy, Entitlements.swift]
 - **Delete, move or squish anything on its own.** There is no background or automatic cleanup.

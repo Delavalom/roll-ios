@@ -61,12 +61,12 @@ Packages/RollCore/        Local SwiftPM package; one target per module
                           the activator gets model/ and the marker's ModelIdentity, and only the marker stays; old
                           revision in use until the new one is staged, then deleted), BackgroundTransport (background URLSessions, resumable; its bookkeeping
                           is TransportBook, tested without a network)
-  Store/                  GRDB schema (v1-v12; v10: assetText + FTS5 keyword index, Repositories.keywordCoverage; v11: location,
+  Store/                  GRDB schema (latest version: Schema.swift; v10: assetText + FTS5 keyword index, Repositories.keywordCoverage; v11: location,
                           events, saved searches; v12: assetTag + assetTagRead scene labels, Repositories+Tags; RankingChanges
                           counts tag writes apart as tagGeneration), records, Repositories, VectorStore (actor over EmbeddingIndex),
                           squishJournal, squishRefusal (remembered run-time refusals; hold while asset.modified is unchanged)
   Entitlements/           FreeQuota (policy only; the counter is Repositories.consumeCounter; `countsAlbumAdds` is THE
-                          switch for whether album adds spend free items, true today), ProStatus protocol
+                          switch for whether album adds spend free items, false today), ProStatus protocol
   Commit/                 CommitPlanner (pure; `protecting:` keeps one shot of a duplicate group), PhotoKitCommitter
                           (deletes in chunks of 500, albums, squishes via the SquishRunner seam; records with
                           recordApplied, then spends quota; retrySquishDeletes enforces the free quota itself),
@@ -100,13 +100,12 @@ Packages/RollCore/        Local SwiftPM package; one target per module
                           same throttling, unread when no local image); Indexer actor (sync/apply, run(limit:allowNetwork:), flush, cancel, setEmbedder(_:openVectors:), AsyncStream progress) over LibrarySource/SignalSource/
                           IndexRepository/VectorSink protocols; ThermalGate; IndexScheduler (BGProcessingTask, iOS)
 UITests/                  SmokeTests: launch, and the seeded flow (onboarding → taste scan → Screenshots → swipe 5 →
-                          apply → system delete alert → count drops by 5); PaywallTests: both plans, prices, trial,
+                          apply → system delete alert → count drops by 5); PaywallTests: the one-time price, terms and
                           links (needs RC_PUBLIC_KEY + network); OnboardingPitchTests: the paywall after the taste scan repeats its number; FindFlowTests: search → Make album → album created (adds to an album, deletes nothing), plus a tour with -UITestNoRefusal (the stub embedder never clears the nothing-found test). DEBUG launch args -UITestStubEmbedder,
                           -UITestSkipPaywall, -UITestResetState (keeps the squish journal while a squish is open),
                           -UITestOpen paywall|squish, -UITestTab. DeviceQATests: device QA (docs/qa/); -QAAlbum runs
                           use their own database under Application Support/qa
-Roll.storekit             Local StoreKit config (Roll Pro group 22506661: roll_pro_annual $29.99 + 3-day trial,
-                          roll_pro_weekly $4.99). The Run action of the Roll scheme only (project.yml), so it applies
+Roll.storekit             Local StoreKit config (roll_pro_lifetime, $14.99 once). The Run action of the Roll scheme only (project.yml), so it applies
                           when Xcode runs the app (Cmd-R); simctl launches, `xcodebuild test`, Release and archives
                           use the App Store. Keep it in step with App Store Connect.
 scripts/                  seed_sim.sh + make_seed_media.py (Roll-QA), gen_status.py (STATUS.md), device_udid.py,
@@ -115,7 +114,7 @@ scripts/                  seed_sim.sh + make_seed_media.py (Roll-QA), gen_status
                           Release; run before TestFlight), eval/ (pile-eval: evals/piles.json, proxy-labelled queries,
                           against a private copy of a library's Store + index; docs/investigations/2026-10-29-pile-eval.md)
 .github/workflows/ci.yml  manual-only CI (see Start here)
-docs/                     MILESTONES.md, decisions/ (ADRs), superpowers/ (spec, plan), legal/ (privacy policy and terms:
+docs/                     release/README.md (what shipped), MILESTONES.md, decisions/ (ADRs), superpowers/ (spec, plan), legal/ (privacy policy and terms:
                           the source of truth for the site)
 site/                     https://roll.delavalom.com (Cloudflare Worker roll-site, `cd site && mise exec -- wrangler deploy`;
                           was Vercel until 2026-11-16): `python3 site/build.py` renders

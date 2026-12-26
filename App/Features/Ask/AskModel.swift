@@ -1,6 +1,7 @@
 import Commit
 import Foundation
 import Observation
+import Overview
 import Ranking
 import Store
 
@@ -41,11 +42,11 @@ final class AskModel {
     /// The answer was saved as a pile.
     case saved(id: Int, name: String)
     /// Review & apply finished: what left the library.
-    case done(id: Int, count: Int, bytes: Int64)
+    case done(id: Int, total: CategoryTotal)
 
     var id: Int {
       switch self {
-      case .asked(let id, _), .saved(let id, _), .done(let id, _, _): id
+      case .asked(let id, _), .saved(let id, _), .done(let id, _): id
       case .answer(let answer): answer.id
       }
     }
@@ -253,8 +254,9 @@ final class AskModel {
   func applied(_ report: CommitReport?) async {
     guard let report, !report.deleted.isEmpty else { return }
     let records = (try? await app.repositories.assets(ids: report.deleted)) ?? []
-    let bytes = records.reduce(0) { $0 + $1.estBytes }
-    turns.append(.done(id: makeId(), count: report.deleted.count, bytes: bytes))
+    var total = CategoryTotal(records)
+    total.count = report.deleted.count
+    turns.append(.done(id: makeId(), total: total))
     await refreshRemaining()
   }
 

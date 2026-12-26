@@ -109,6 +109,7 @@ extension Indexer {
 
   func index(_ record: AssetRecord, thumbnail: ThumbnailResult, downloaded: Bool, runId: Int,
                      state: inout RunState) async throws {
+    guard !edits.isStale(record.id, since: state.pageTime) else { return }
     let target = embedding
     let upgrade = isUpgrade(record, state)
     if upgrade, !(thumbnail.image != nil && !thumbnail.isPreview) {
@@ -160,6 +161,7 @@ extension Indexer {
     let embedded = await vector
     let fields = try await computed
     try Task.checkCancellation()  // a cancelled asset is discarded whole
+    guard !edits.isStale(record.id, since: state.pageTime) else { return }  // edited meanwhile: these are the old pixels
 
     if let fields {
       state.report.signalsComputed += 1

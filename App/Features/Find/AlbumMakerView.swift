@@ -16,8 +16,8 @@ struct AlbumMakerView: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: Roll.Space.l) {
-        if case .created(let album, let added) = model.phase {
-          AlbumCreatedView(model: model, album: album, added: added, done: done)
+        if case .created(let outcome) = model.phase {
+          AlbumCreatedView(model: model, outcome: outcome, done: done)
         } else {
           editor
         }

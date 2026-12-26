@@ -134,7 +134,8 @@ final class AppModel {
     database = environment.database
     repositories = Repositories(environment.database)
     squishScreen = SquishFormatScreen(probe: PhotoKitVideoFormatProbe(), repositories: repositories)
-    checks = CandidateChecks(repositories: repositories,
+    let homeScan = HomeScan(repositories: repositories)
+    checks = CandidateChecks(repositories: repositories, home: homeScan,
                              locality: LocalityScanner(repositories: repositories, checker: PhotoKitLocality()),
                              formats: squishScreen)
     indexer = try Indexer(library: environment.library, signals: SignalExtractor(), repo: repositories)
@@ -142,7 +143,7 @@ final class AppModel {
     tagIndexer = TagIndexer(library: environment.library, classifier: SceneClassifier(), repo: repositories)
     entitlements = Entitlements()
     sampler = DeviceSampler()
-    home = HomeModel(repositories: repositories)
+    home = HomeModel(scan: homeScan)
     living = LivingAlbumsModel(repositories: repositories)
     thumbnails = environment.thumbnails
     onThisDay = OnThisDayModel(repositories: repositories, defaults: environment.defaults,
@@ -310,7 +311,7 @@ final class AppModel {
       } while self?.indexAgain == true && !Task.isCancelled
       guard let self else { return }
       self.indexTask = nil
-      self.bumpLibrary()  // Home held off regrouping while the loop ran
+      self.bumpLibrary()  // Home held off regrouping while the loop ran: it catches up if a grouping input changed
       if drained {
         self.startChecks()
         self.afterIndexDrained()
@@ -350,6 +351,9 @@ final class AppModel {
       let observer = ChangeObserver()
       observer.start()
       for await change in observer.changes {
+        // First let the text and tag passes finish what they read from the old image: the reset of an edited photo then
+        // removes it, and whatever starts later reads the new one.
+        await self?.cancelAfterIndexPasses()
         _ = try? await indexer.apply(change)
         guard let self else { return }
         self.bumpLibrary()
@@ -409,7 +413,7 @@ final class AppModel {
   func bumpLibrary() {
     libraryRevision &+= 1
     let running: [IndexProgress.Phase] = [.syncing, .started, .indexing, .thermalPause]
-    // The indexing loop's type-lookup rounds don't change groups: Home regroups when the loop ends.
+    // Whether duplicates are grouped again is `HomeScan`'s decision: only when something they're made from changed.
     if onboardingComplete { home.libraryChanged(indexing: indexTask != nil || running.contains(indexProgress.phase)) }
   }
 }

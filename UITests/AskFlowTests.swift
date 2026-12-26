@@ -143,7 +143,7 @@ final class AskFlowTests: XCTestCase {
     app.terminate()
 
     let paywall = XCUIApplication()
-    paywall.launchArguments += ["-UITestOpen", "paywall", "-UITestSkipPaywall", "-UITestStubEmbedder"]
+    paywall.launchArguments += ["-UITestOpen", "paywall", "-UITestLocalPlan", "-UITestSkipPaywall", "-UITestStubEmbedder"]
     paywall.launch()
     _ = paywall.buttons["Close"].waitForExistence(timeout: 30)
     sleep(4)

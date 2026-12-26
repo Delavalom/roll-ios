@@ -172,7 +172,9 @@ extension Repositories {
   }
 
   /// The smallest rowid after `after` of a live row not embedded yet: a saved search must not move past it, or that
-  /// photo would never be offered once it is embedded.
+  /// photo would never be offered once it is embedded. That includes photos that can't be read for now (loads that
+  /// kept failing, iCloud-only without a preview): a retry, an edit or a download can still embed them, and nothing
+  /// else remembers that they were never considered. `decided` photos aren't offered again, whatever the watermark.
   public func firstUnembeddedRowid(after: Int64) async throws -> Int64? {
     try await database.writer.read { db in
       try Int64.fetchOne(db, sql: "SELECT MIN(rowid) FROM asset WHERE rowid > ? AND deleted = 0 AND embedded = 0",

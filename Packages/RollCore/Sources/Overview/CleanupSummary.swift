@@ -28,14 +28,35 @@ public struct CategoryTotal: Sendable, Equatable {
   public var bytes: Int64
   /// The part of `bytes` whose originals are on this iPhone (`AssetRecord.locality == .onDevice`).
   public var onDeviceBytes: Int64
-  /// The part of `bytes` whose originals are in iCloud or not checked yet (unknown counts as iCloud).
+  /// The part of `bytes` whose originals were checked and are only in iCloud.
   public var inCloudBytes: Int64
+  /// The part of `bytes` nobody has placed yet: never called "in iCloud".
+  public var uncheckedBytes: Int64 { max(0, notOnDeviceBytes - inCloudBytes) }
+  /// In iCloud or not checked yet: everything not known to be on this iPhone.
+  public var notOnDeviceBytes: Int64 { max(0, bytes - onDeviceBytes) }
 
   public static let zero = CategoryTotal(count: 0, bytes: 0)
 
   public init(count: Int, bytes: Int64, onDeviceBytes: Int64 = 0, inCloudBytes: Int64 = 0) {
     self.count = count; self.bytes = bytes; self.onDeviceBytes = onDeviceBytes; self.inCloudBytes = inCloudBytes
   }
+
+  /// One size per item, with where its original is.
+  public init(sizes: [(locality: AssetLocality, bytes: Int64)]) {
+    self = .zero
+    for (locality, size) in sizes {
+      count += 1
+      bytes += size
+      switch locality {
+      case .onDevice: onDeviceBytes += size
+      case .iCloud: inCloudBytes += size
+      case .unknown: break
+      }
+    }
+  }
+
+  /// The records at their full (estimated) size.
+  public init(_ records: [AssetRecord]) { self.init(sizes: records.map { ($0.locality, $0.estBytes) }) }
 }
 
 /// One group from `DuplicateGrouper`, with its default keeper.
@@ -90,6 +111,10 @@ public struct CleanupSummary: Sendable, Equatable {
   /// Every cleanup candidate (deletions, and big videos Squish would offer), largest first, whatever its locality: what
   /// `LocalityScanner` checks.
   public var localityCandidates: [String] = []
+  /// The same candidates with what each frees, most first (`CandidateChecks.firstLook`'s order).
+  public var freeableItems: [FreeableItem] = []
+  /// Left out of their category's total: the user kept them in its pile.
+  public var kept = KeptPhotos()
   /// Every live asset.
   public var library = CategoryTotal.zero
   /// Distinct live assets with a decision waiting to be applied in the user's swipefiles (`CleanupScanner` leaves the
@@ -104,35 +129,40 @@ public struct CleanupSummary: Sendable, Equatable {
 
   public func groups(_ kind: DuplicateGroup.Kind) -> [DuplicateGroup] { groups.filter { $0.kind == kind } }
 
-  /// Pure: builds the summary from live records and `DuplicateGrouper` groups (ids not in `records` are dropped,
-  /// and a group left with fewer than 2 members is dropped). `squishExcluding` are ids Squish won't offer (copies Roll
+  /// Pure: builds the summary from live records and `DuplicateGrouper` groups (ids not in `records`, or edited since and
+  /// not analysed again, are dropped, and so is a group left with fewer than 2 members). `pictures`
+  /// (`GroupedLibrary`): what the members looked like when grouped; one that looks different now is dropped too. `squishExcluding` are ids Squish won't offer (copies Roll
   /// made, remembered refusals); they add no squish savings. `probedVideos` are the videos whose format passed Squish's
   /// probe (`Repositories.passedVideoProbes`): any other video adds no squish savings, on this iPhone or in iCloud (it
   /// may be Dolby Vision); it still counts in full when it's a deletion candidate. nil treats every video as probed
   /// (pure tests and previews only; `CleanupScanner` always passes the Store's set). `videoFacts`
   /// (`Repositories.videoProbeFacts`) plan probed videos by what their file measured, so an already compact one adds
-  /// no squish savings.
-  public static func make(records: [AssetRecord], groups rawGroups: [[String]], queuedAssetIds: [String] = [],
+  /// no squish savings. `kept` photos leave their own category (and, unless something else offers them, the headline).
+  public static func make(records: [AssetRecord], groups rawGroups: [[String]],
+                          pictures: [String: GroupedLibrary.Picture] = [:], queuedAssetIds: [String] = [],
                           swipefileCount: Int = 0, squishExcluding: Set<String> = [],
                           probedVideos: Set<String>? = nil,
-                          videoFacts: [String: VideoProbeFacts] = [:]) -> CleanupSummary {
+                          videoFacts: [String: VideoProbeFacts] = [:],
+                          kept: KeptPhotos = KeptPhotos()) -> CleanupSummary {
     var summary = CleanupSummary()
+    summary.kept = kept
     let byId = Dictionary(records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     summary.library = total(records)
     summary.swipefileCount = swipefileCount
 
     var freeable = Set<String>()
     var bigVideos: [AssetRecord] = []
-    for (category, preset) in [(CleanupCategory.screenshots, Preset.screenshots), (.blurry, .blurry),
-                               (.bigVideos, .bigVideos)] {
-      let matching = records.filter(preset.candidateFilter)
+    for (category, preset) in KeptPhotos.piles {
+      let matching = records.filter { preset.candidateFilter($0) && !kept.contains($0.id, in: category) }
       summary.totals[category] = total(matching)
       if category == .bigVideos { bigVideos = matching } else { freeable.formUnion(matching.map(\.id)) }
     }
 
     var others: [DuplicateGroup.Kind: [AssetRecord]] = [:]
     for raw in rawGroups {
-      let members = raw.compactMap { byId[$0] }
+      let members = raw.compactMap { byId[$0] }.filter { member in
+        member.groupable && (pictures[member.id].map { $0 == GroupedLibrary.Picture(member) } ?? true)
+      }
       guard members.count >= 2 else { continue }
       let keeperId = KeeperPolicy.keeper(members)
       let keeper = members.first { $0.id == keeperId }!
@@ -150,6 +180,7 @@ public struct CleanupSummary: Sendable, Equatable {
       guard let savings = SquishPlanner.offer(for: video, keep4K: false, facts: videoFacts[video.id])?.estimatedSavings
       else { continue }
       candidates.append((video.id, video.estBytes))
+      summary.freeableItems.append(FreeableItem(id: video.id, frees: savings, isSquish: true))
       guard probedVideos.map({ $0.contains(video.id) }) != false else { continue }
       summary.bigVideoSavings += savings
       switch video.locality {
@@ -161,6 +192,7 @@ public struct CleanupSummary: Sendable, Equatable {
       guard let record = byId[id] else { continue }
       summary.freeableBytes += record.estBytes
       candidates.append((record.id, record.estBytes))
+      summary.freeableItems.append(FreeableItem(id: record.id, frees: record.estBytes, isSquish: false))
       switch record.locality {
       case .onDevice: summary.freeableOnDevice += record.estBytes
       case .iCloud, .unknown: summary.freeableInCloud += record.estBytes
@@ -168,6 +200,7 @@ public struct CleanupSummary: Sendable, Equatable {
     }
     summary.freeableBytes += summary.bigVideoSavings
     summary.freeableOnDevice += summary.bigVideoSavingsOnDevice
+    summary.freeableItems.sort { ($0.frees, $1.id) > ($1.frees, $0.id) }
     summary.localityCandidates = candidates.sorted { ($0.bytes, $1.id) > ($1.bytes, $0.id) }.map(\.id)
     summary.queued = total(Set(queuedAssetIds).compactMap { byId[$0] })
     return summary
@@ -181,11 +214,7 @@ public struct CleanupSummary: Sendable, Equatable {
     return near ? .duplicates : .similarShots
   }
 
-  private static func total(_ records: [AssetRecord]) -> CategoryTotal {
-    CategoryTotal(count: records.count, bytes: records.reduce(0) { $0 + $1.estBytes },
-                  onDeviceBytes: records.reduce(0) { $0 + ($1.locality == .onDevice ? $1.estBytes : 0) },
-                  inCloudBytes: records.reduce(0) { $0 + ($1.locality == .onDevice ? 0 : $1.estBytes) })
-  }
+  private static func total(_ records: [AssetRecord]) -> CategoryTotal { CategoryTotal(records) }
 
   /// Home's headline: `freeableOnDevice`, never more than the space the device has in use
   /// (`total - volumeAvailableCapacityForImportantUsage`) when that's known.
@@ -202,7 +231,7 @@ public struct CleanupSummary: Sendable, Equatable {
 
 /// Reads the Store and builds a `CleanupSummary`, in two parts with different costs:
 /// - `groups()` reads every live row with its feature print (about 3 KB each) and runs `DuplicateGrouper` (each print
-///   decoded at most once). Run it when indexing finishes, or now and then while it runs.
+///   decoded at most once). The app goes through `HomeScan`, which runs it only when a grouping input changed.
 /// - `scan(groups:)` reads the slim rows (`liveAssetsSlim`, no prints) and does the totals, reusing earlier groups.
 ///   Ids that left the library since the groups were made are dropped.
 public struct CleanupScanner: Sendable {
@@ -216,17 +245,30 @@ public struct CleanupScanner: Sendable {
   }
 
   /// Duplicate groups over the live library (ids, in `DuplicateGrouper` order).
-  public func groups() async throws -> [[String]] {
-    // Only rows analysed from images big enough to compare (`AssetRecord.groupable`).
+  public func groups() async throws -> [[String]] { try await grouped().ids }
+
+  /// `groups()`, with what each member looked like.
+  func grouped() async throws -> GroupedLibrary {
+    // Only rows analysed as they are now, from images big enough to compare (`AssetRecord.groupable`).
     let records = try await repositories.liveAssets().filter(\.groupable)
     // A squished copy looks like a duplicate of its original: copies Roll made are never grouped.
     let copies = try await repositories.journaledCopyIDs()
-    return DuplicateGrouper.groups(records: records, excluding: copies, prepare: FeaturePrints.decode,
-                                   distance: { $0.distance(to: $1) })
+    let ids = DuplicateGrouper.groups(records: records, excluding: copies, prepare: FeaturePrints.decode,
+                                      distance: { $0.distance(to: $1) })
+    return GroupedLibrary(ids: ids, records: records)
   }
 
   /// The totals over the slim rows, with `groups` from an earlier `groups()`.
   public func scan(groups: [[String]]) async throws -> CleanupSummary {
+    try await scan(groups: groups, pictures: [:])
+  }
+
+  /// The same over groups that may be older than the Store.
+  func scan(_ library: GroupedLibrary) async throws -> CleanupSummary {
+    try await scan(groups: library.ids, pictures: library.pictures)
+  }
+
+  private func scan(groups: [[String]], pictures: [String: GroupedLibrary.Picture]) async throws -> CleanupSummary {
     let records = try await repositories.liveAssetsSlim()
     let facts = try await repositories.videoProbeFacts()
     let copies = try await repositories.journaledCopyIDs()
@@ -235,20 +277,20 @@ public struct CleanupScanner: Sendable {
     for swipefile in swipefiles where !SystemSwipefile.isHidden(swipefile) {
       queued += try await repositories.queued(for: swipefile.id).map(\.assetId)
     }
-    return .make(records: records, groups: groups, queuedAssetIds: queued,
+    return .make(records: records, groups: groups, pictures: pictures, queuedAssetIds: queued,
                  swipefileCount: swipefiles.filter { !SystemSwipefile.isHidden($0) }.count,
                  squishExcluding: copies.union(try await repositories.activeSquishRefusals().map(\.assetId))
                    .union(try await repositories.openJournalAssetIDs()),
-                 probedVideos: Set(facts.keys), videoFacts: facts)
+                 probedVideos: Set(facts.keys), videoFacts: facts, kept: try await KeptPhotos.load(repositories))
   }
 }
 
 /// Swipefiles the app keeps for itself (ids starting with `__`), hidden from the swipefile list.
 public enum SystemSwipefile {
   /// Decisions queued from the Duplicates screen (spec §6).
-  public static let duplicatesId = "__duplicates__"
+  public static let duplicatesId = DuplicateQueues.duplicatesId
   /// Decisions queued from the Similar shots screen.
-  public static let similarShotsId = "__similar__"
+  public static let similarShotsId = DuplicateQueues.similarShotsId
 
   public static func isHidden(_ swipefile: SwipefileRecord) -> Bool { swipefile.id.hasPrefix("__") }
 }

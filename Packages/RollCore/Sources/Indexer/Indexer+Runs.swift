@@ -128,6 +128,8 @@ extension Indexer {
     /// Preview rows this pass re-analyses from full images.
     var upgrading: Set<String> = []
     var sinceVectorFlush = 0
+    /// `EditClock.now` when the page's rows were read: a photo edited after it is left for the next run.
+    var pageTime = 0
   }
 
   func execute(_ runId: Int) async {
@@ -216,11 +218,12 @@ extension Indexer {
     for start in stride(from: 0, to: ids.count, by: config.pageSize) {
       try Task.checkCancellation()
       let pageIds = Array(ids[start..<min(start + config.pageSize, ids.count)])
+      state.pageTime = edits.now
       let records = try await repo.assets(ids: pageIds)
       signals.refreshPolicy()
       try await process(records, allowNetwork: options.allowNetwork, runId: runId, base: start, total: ids.count,
                         state: &state)
-      state.done.formUnion(pageIds)
+      state.done.formUnion(pageIds.filter { !edits.isStale($0, since: state.pageTime) })
       state.sinceVectorFlush += pageIds.count
       if state.sinceVectorFlush >= config.vectorFlushEvery {
         try await flush()

@@ -31,8 +31,9 @@ struct HonestFreeableTests {
     #expect(s.freeableBytes == 7_000, "the full figure is kept for the iCloud line")
     #expect(s.freeableOnDevice == 1_000)
     #expect(s.freeableInCloud == 6_000, "not checked yet counts as iCloud")
-    #expect(s[.screenshots] == CategoryTotal(count: 3, bytes: 7_000, onDeviceBytes: 1_000, inCloudBytes: 6_000))
-    #expect(s.library.onDeviceBytes == 1_000 && s.library.inCloudBytes == 6_000)
+    #expect(s[.screenshots] == CategoryTotal(count: 3, bytes: 7_000, onDeviceBytes: 1_000, inCloudBytes: 2_000))
+    #expect(s[.screenshots].uncheckedBytes == 4_000)
+    #expect(s.library.onDeviceBytes == 1_000 && s.library.notOnDeviceBytes == 6_000)
   }
 
   @Test func unprobedVideosAddNoSquishSavingsAnywhere() {

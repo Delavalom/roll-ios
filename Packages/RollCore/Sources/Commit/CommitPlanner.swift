@@ -37,6 +37,8 @@ public struct CommitPlan: Sendable, Equatable {
   /// Assets whose delete was dropped because it would have deleted every shot of a protected group (the keeper of a
   /// duplicate group, say, also swiped away in another pile). Their decisions stay queued.
   public var keptLastCopies: [String] = []
+  /// Album moves of photos Roll added to that album before (`AlbumQueue.isReadd`): never blocked or charged again.
+  public var readds: Set<CommitOperation> = []
 
   public init() {}
 
@@ -68,7 +70,8 @@ public enum CommitPlanner {
   ///   every live member of a group would be deleted, the first one's delete is dropped (`keptLastCopies`); its other
   ///   decisions (album, squish) still apply.
   /// - `albumAddsCount` (`FreeQuota.countsAlbumAdds`): when false, an asset whose only operations are album moves is
-  ///   never blocked and doesn't use up `quotaRemaining`.
+  ///   never blocked and doesn't use up `quotaRemaining`. When true, that still holds for photos the album's queue
+  ///   added before (`CommitPlan.readds`).
   public static func plan(queued: [DecisionRecord], records: [String: AssetRecord],
                           swipefiles: [String: SwipefileRecord], isPro: Bool, quotaRemaining: Int,
                           protecting groups: [[String]] = [],
@@ -89,7 +92,9 @@ public enum CommitPlanner {
         continue
       }
       if wanted[decision.assetId] == nil { assetOrder.append(decision.assetId) }
-      wanted[decision.assetId, default: []].append((operation(for: decision, in: swipefile), decision.key))
+      let op = operation(for: decision, in: swipefile)
+      wanted[decision.assetId, default: []].append((op, decision.key))
+      if AlbumQueue.isReadd(decision) { plan.readds.insert(op) }
     }
 
     for group in groups {
@@ -109,8 +114,8 @@ public enum CommitPlanner {
     var allowedAssets: [String] = []
     var charged = 0
     for id in assetOrder {
-      let free = !albumAddsCount && (wanted[id] ?? []).allSatisfy {
-        if case .album = $0.op { true } else { false }
+      let free = (wanted[id] ?? []).allSatisfy {
+        if case .album = $0.op { !albumAddsCount || plan.readds.contains($0.op) } else { false }
       }
       if isPro || free {
         allowedAssets.append(id)

@@ -14,8 +14,8 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     TARGETED_DEVICE_FAMILY: "1"
-    MARKETING_VERSION: "1.2"
-    CURRENT_PROJECT_VERSION: "6"
+    MARKETING_VERSION: "1.3"
+    CURRENT_PROJECT_VERSION: "8"
     SWIFT_STRICT_CONCURRENCY: complete
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 targets:
@@ -130,13 +130,14 @@ schemes:
       targets:
         Roll: all
         RollUITests: [test]
-    # Local StoreKit testing (Roll.storekit: both Roll Pro plans, the annual 3-day trial). Run action only, so
+    # Local StoreKit testing (Roll.storekit: the one-time Roll Pro purchase). Run action only, so
     # Release, Profile and Archive keep talking to the real App Store.
     run:
       config: Debug
       storeKitConfiguration: Roll.storekit
-      # Off by default; tick it in Edit Scheme to open straight on the paywall (DEBUG only).
+      # Off by default; tick them in Edit Scheme to open straight on the paywall, with a local price (DEBUG only).
       commandLineArguments:
         "-UITestOpen paywall": false
+        "-UITestLocalPlan": false
     test:
       targets: [RollUITests]

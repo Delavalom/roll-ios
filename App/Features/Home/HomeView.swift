@@ -102,7 +102,10 @@ private struct AskHome: View {
       .onChange(of: path) { _, path in
         // Back from swiping: "Swipe through N" counts what's left.
         if path.isEmpty {
-          Task { await model.refreshRemaining() }
+          Task {
+            await model.refreshRemaining()
+            await app.refreshIfKeepsChanged()
+          }
           Task { await app.onThisDay.refresh(canRead: app.access.canRead) }
         }
       }
@@ -111,6 +114,7 @@ private struct AskHome: View {
         app.opensOnThisDay = false
         if app.access.canRead, path != [.onThisDay] { path = [.onThisDay] }
       }
+      .onAppear { Task { await app.refreshIfKeepsChanged() } }  // back from another tab
       .sheet(item: $video) { MemoryVideoView(request: $0) }
       .fullScreenCover(item: Binding(get: { fullScreen.map(AskPhotoID.init) }, set: { fullScreen = $0?.id })) {
         FullScreenPhoto(id: $0.id)
@@ -175,9 +179,10 @@ private struct AskHome: View {
       SectionLabel("Found in your library")
       Spacer()
       if app.home.headlineBytes > 0 {
-        Text("about \(ByteFormat.short(app.home.headlineBytes)) to free")
+        Text(SizeWording.toFree(app.home.headlineBytes))
           .font(Roll.Typeface.caption)
           .foregroundStyle(.rollInk3)
+          .multilineTextAlignment(.trailing)
       }
     }
     .padding(.top, Roll.Space.l)
@@ -207,7 +212,8 @@ private struct AskHome: View {
       .padding(.top, Roll.Space.s)
   }
 
-  /// "29,589 photos · about 61 GB on this iPhone" (only what's known to be on the device), or what the scan is doing.
+  /// "29,589 photos and videos · about 61 GB on this iPhone" (only what's known to be on the device; "so far" until
+  /// every original was checked), or what the scan is doing.
   @ViewBuilder private var libraryLine: some View {
     if let status = scanStatus {
       VStack(alignment: .leading, spacing: Roll.Space.xs) {
@@ -222,7 +228,7 @@ private struct AskHome: View {
       let count = Text(summary.library.count.formatted()).foregroundStyle(.rollInk).fontWeight(.semibold)
       Group {
         if local > 0 {
-          Text("\(count) photos and videos · about \(Text(ByteFormat.short(local)).foregroundStyle(.rollInk).fontWeight(.semibold)) on\u{00A0}this\u{00A0}iPhone")
+          Text("\(count) photos and videos · about \(Text(ByteFormat.short(local)).foregroundStyle(.rollInk).fontWeight(.semibold)) on\u{00A0}this\u{00A0}iPhone\(summary.library.uncheckedBytes > 0 ? " so far" : "")")
         } else {
           Text("\(count) photos and videos")
         }
@@ -287,11 +293,13 @@ private struct AskHome: View {
             AnswerTitle(title: "Saved as a pile", subtitle: "“\(name)” is in Swipefiles, ready to swipe any time.")
             Button("Open Swipefiles", action: openSwipefiles).buttonStyle(.rollSecondary)
           }
-        case .done(_, let count, let bytes):
+        case .done(_, let total):
+          let cleared = SizeWording.cleared(total)
           RollTurn(showsMark: false) {
             DoneRing()
-            AnswerTitle(title: "About \(ByteFormat.short(bytes)) cleared",
-                        subtitle: "\(count.formatted()) \(count == 1 ? "item is" : "items are") in Recently Deleted for 30 days. The space comes back once it's emptied.")
+            AnswerTitle(title: cleared.title,
+                        subtitle: [cleared.note, "\(total.count.formatted()) \(total.count == 1 ? "item is" : "items are") in Recently Deleted for 30 days. The space comes back once it's emptied."]
+                          .compactMap { $0 }.joined(separator: " "))
             if let next = nextCard {
               NavigationLink(value: route(for: next.kind)) {
                 SuggestionCard(ids: fans[next.kind] ?? [], symbol: next.symbol, title: "Next: \(next.kind.title)",

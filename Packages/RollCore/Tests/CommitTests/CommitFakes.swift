@@ -21,13 +21,20 @@ final class FakeLibrary: CommitLibrary {
   private let count = Mutex(0)
   private let _deletes = Mutex<[[String]]>([])
   private let _albums = Mutex<[(String, [String])]>([])
+  private let _contents = Mutex<[String: [String]]>([:])
+  /// Photos the Store still knows but the library doesn't have any more.
+  let gone: Set<String>
 
-  init(log: CallLog = CallLog(), script: [Int: Scripted] = [:]) {
-    self.log = log; self.script = Mutex(script)
+  init(log: CallLog = CallLog(), script: [Int: Scripted] = [:], gone: Set<String> = []) {
+    self.log = log; self.script = Mutex(script); self.gone = gone
   }
 
   var deleteCalls: [[String]] { _deletes.withLock { $0 } }
   var albumCalls: [(String, [String])] { _albums.withLock { $0 } }
+  /// The albums as Photos has them: title → photos.
+  var albums: [String: [String]] { _contents.withLock { $0 } }
+  /// What the person does in Photos behind Roll's back (nil: deletes the album).
+  func setAlbum(_ name: String, _ ids: [String]?) { _contents.withLock { $0[name] = ids } }
 
   private func next() throws {
     let n = count.withLock { c -> Int in defer { c += 1 }; return c }
@@ -44,10 +51,15 @@ final class FakeLibrary: CommitLibrary {
     _deletes.withLock { $0.append(ids) }
   }
 
-  func addToAlbum(named name: String, _ ids: [String]) async throws {
+  func addToAlbum(named name: String, _ ids: [String]) async throws -> AlbumAdd {
     log.append("album:\(name):\(ids.count)")
     try next()
     _albums.withLock { $0.append((name, ids)) }
+    return _contents.withLock { albums in
+      let add = AlbumAdd(wanted: ids, library: Set(ids).subtracting(gone), members: Set(albums[name] ?? []))
+      if !add.added.isEmpty { albums[name, default: []] += add.added }
+      return add
+    }
   }
 }
 

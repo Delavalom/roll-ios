@@ -4,7 +4,8 @@
 60 fixtures from ../embeddinggemma-coreml/fixtures/images (screenshots, memes, blurry, near-duplicates, receipts and
 ordinary photos), plus generated items Roll's other screens need:
 - 3 MOVs from ffmpeg's testsrc, 1080p30 H.264 at a high bitrate: two 8 s clips (Squish candidates by bitrate) and one
-  45 s clip (also a "big video": Roll estimates 1080p30 at 10 Mbps, so 45 s is about 56 MB, over the 50 MB line);
+  60 s clip (also a "big video": Roll estimates 1080p30 at 10 Mbps, so 60 s is about 75 MB, over the 50 MB line). At
+  its real 20 Mbps squishing it saves about 117 MB, over the paywall's 100 MB floor (OnboardingPitchTests);
 - 1 large JPEG (12 MP), so Squish has a photo to offer (JPEG over 3 MB);
 - 3 photos whose EXIF date is today in 2 earlier years, for "On this day" (so seed again on the day you test it).
 
@@ -52,7 +53,7 @@ def tag_screenshots(pairs):
 def make_videos():
     if shutil.which("ffmpeg") is None:
         sys.exit("ffmpeg is missing: brew install ffmpeg")
-    for name, seconds in [("video_8s_a", 8), ("video_8s_b", 8), ("video_45s", 45)]:
+    for name, seconds in [("video_8s_a", 8), ("video_8s_b", 8), ("video_60s", 60)]:
         dst = OUT / f"{name}.mov"
         pattern = "testsrc2" if name.endswith("b") else "testsrc"
         # Constant 20 Mbps so the file really is large (testsrc alone compresses to almost nothing).

@@ -1,13 +1,11 @@
-import Foundation
+import Overview
 
-/// Byte counts for the UI. Estimates are always shown as "about" (ADR-0002).
+/// Byte counts for the UI. Estimates are always shown as "about" (ADR-0002). A size the user could take for space on
+/// this iPhone goes through `SizeWording`, which says which bytes it counts.
 enum ByteFormat {
   /// "1.2 GB", "340 MB".
-  static func short(_ bytes: Int64) -> String {
-    // The formatter spells zero out ("Zero kB"); "0 MB" reads better next to other sizes.
-    bytes <= 0 ? "0 MB" : bytes.formatted(.byteCount(style: .file))
-  }
+  static func short(_ bytes: Int64) -> String { SizeWording.short(bytes) }
 
   /// "about 1.2 GB".
-  static func about(_ bytes: Int64) -> String { "about \(short(bytes))" }
+  static func about(_ bytes: Int64) -> String { SizeWording.about(bytes) }
 }

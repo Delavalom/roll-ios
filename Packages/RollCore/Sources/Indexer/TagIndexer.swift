@@ -66,6 +66,14 @@ public actor TagIndexer {
     for task in running.values { task.cancel() }
   }
 
+  /// `cancel()`, and returns once every run has committed and ended. Indexing starts after this: a photo edited while
+  /// its image was being read must not be analysed again before the old result has been refused.
+  public func stop() async {
+    let tasks = Array(running.values)
+    cancel()
+    for task in tasks { _ = await task.result }
+  }
+
   private func pass(limit: Int?, allowNetwork: Bool) async throws -> TagReport {
     try Task.checkCancellation()
     let ids = try await repo.tagCandidateIds(revision: revision, retryUnread: allowNetwork, limit: limit ?? Int.max)
