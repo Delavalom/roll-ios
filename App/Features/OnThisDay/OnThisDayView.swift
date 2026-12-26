@@ -29,9 +29,14 @@ struct OnThisDayView: View {
   let model: OnThisDayModel
 
   var body: some View {
+    let day = model.today.day
     SwipeReviewView(swipefile: OnThisDay.swipefile(created: 0), subtitle: subtitle,
-                    deck: OnThisDayDeck(repositories: model.repositories, day: model.today.day),
+                    deck: OnThisDayDeck(repositories: model.repositories, day: day, onEvent: { [model] event in
+                      Task { await model.saw(event, in: day) }
+                    }),
                     taken: Dictionary(model.today.rows.map { ($0.id, $0.created) }, uniquingKeysWith: { a, _ in a }))
+      // A new day is a new deck: Roll was left open past midnight, or the widget opened it on yesterday's screen.
+      .id(day)
   }
 
   private var subtitle: String {

@@ -10,6 +10,8 @@ public struct ThisDayRow: Sendable, Equatable, Identifiable {
   public var isFavorite: Bool
   public var aesthetic: Double?
   public var sensitive: Bool?
+  /// The library's modification date: an edit changes it.
+  public var modified: Double?
   /// Its decision in the swipefile asked about, if any.
   public var verdict: Verdict?
   public var applied: Bool
@@ -34,26 +36,28 @@ extension Repositories {
       for interval in intervals {
         let rows = try Row.fetchCursor(db, sql: """
           SELECT a.id, a.created, a.mediaType, a.estBytes, a.isFavorite, a.aesthetic, a.sensitive,
-            d.verdict, d.applied, d.decidedAt
+            a.modified, d.verdict, d.applied, d.decidedAt
           FROM asset a LEFT JOIN decision d ON d.assetId = a.id AND d.swipefileId = ?
           WHERE a.created >= ? AND a.created < ? AND a.deleted = 0 AND (a.subtypes & ?) = 0
           ORDER BY a.created DESC, a.id
           """, arguments: [swipefileId, interval.lowerBound, interval.upperBound, subtypes])
         while let row = try rows.next() {
           out.append(ThisDayRow(id: row[0], created: row[1], mediaType: row[2], estBytes: row[3], isFavorite: row[4],
-                                aesthetic: row[5], sensitive: row[6], verdict: row[7], applied: row[8] ?? false,
-                                decidedAt: row[9]))
+                                aesthetic: row[5], sensitive: row[6], modified: row[7], verdict: row[8],
+                                applied: row[9] ?? false, decidedAt: row[10]))
         }
       }
       return out
     }
   }
 
-  /// Whether a decision was made in `swipefileId` since `time`, applied or not (the asset may be gone since).
-  public func hasDecision(swipefileId: String, since time: Double) async throws -> Bool {
+  /// When each asset decided in `swipefileId` since `time` was taken, applied or not, deleted since or not.
+  public func createdOfDecided(swipefileId: String, since time: Double) async throws -> [Double] {
     try await database.writer.read { db in
-      try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM decision WHERE swipefileId = ? AND decidedAt >= ?)",
-                        arguments: [swipefileId, time]) ?? false
+      try Double.fetchAll(db, sql: """
+        SELECT a.created FROM decision d JOIN asset a ON a.id = d.assetId
+        WHERE d.swipefileId = ? AND d.decidedAt >= ? AND a.created IS NOT NULL
+        """, arguments: [swipefileId, time])
     }
   }
 }

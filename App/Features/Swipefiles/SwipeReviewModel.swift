@@ -136,7 +136,9 @@ final class SwipeReviewModel {
   }
 
   private func skipTop() {
-    skipped.insert(cards.removeFirst().id)
+    let card = cards.removeFirst()
+    skipped.insert(card.id)
+    deck?.skipped(assetId: card.id)
     let previous = pending
     pending = Task {
       await previous?.value

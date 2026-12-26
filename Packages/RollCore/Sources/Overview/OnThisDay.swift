@@ -27,6 +27,14 @@ public struct OnThisDay: Sendable {
 
     public init(day: DayKey) { self.day = day }
 
+    /// Going by unseen ends a streak. Not with every photo already queued: there's no card to swipe.
+    public var canBeMissed: Bool { !left.isEmpty }
+
+    /// Gone through: done, or all that's left are cards that could only be skipped (in iCloud, no Wi-Fi).
+    public func isSeen(skipped: Set<String>) -> Bool {
+      isDone || (!left.isEmpty && left.allSatisfy { skipped.contains($0.id) })
+    }
+
     /// "8 photos and 1 video", decided or not.
     public var countText: String {
       let photos = rows.filter { $0.mediaType == Preset.imageMediaType }.count
@@ -71,8 +79,14 @@ public struct OnThisDay: Sendable {
     }
     out.left = out.rows.filter { !Self.isDecided($0, now: now) }
     if out.left.isEmpty {
-      out.isDone = try await repositories.hasDecision(swipefileId: SystemSwipefile.onThisDayId,
-                                                      since: day.start(timeZone: timeZone).timeIntervalSince1970)
+      // On this day's own photos: a card of yesterday's deck swiped after midnight doesn't count. Deleted ones do.
+      let decided = try await repositories.createdOfDecided(swipefileId: SystemSwipefile.onThisDayId,
+                                                            since: day.start(timeZone: timeZone).timeIntervalSince1970)
+        .map { Date(timeIntervalSince1970: $0) }
+      if let oldest = decided.min() {
+        let intervals = ThisDay.intervals(for: day, oldest: oldest, timeZone: timeZone)
+        out.isDone = decided.contains { date in intervals.contains { $0.contains(date) } }
+      }
     }
     return out
   }
@@ -97,17 +111,26 @@ public struct OnThisDay: Sendable {
 
 /// The swipe deck of one day: newest first, nothing learned from it.
 public struct OnThisDayDeck: SwipeDeck {
+  public enum Event: Sendable, Equatable {
+    /// A decision was stored.
+    case swiped
+    /// This card couldn't be shown, so it was passed over.
+    case skipped(String)
+  }
+
   private let source: OnThisDay
   private let day: DayKey
   private let signals: SignalDeck
   private let now: @Sendable () -> Date
+  private let onEvent: @Sendable (Event) -> Void
 
   public init(repositories: Repositories, day: DayKey, timeZone: TimeZone = .current,
-              now: @escaping @Sendable () -> Date = { .now }) {
+              now: @escaping @Sendable () -> Date = { .now }, onEvent: @escaping @Sendable (Event) -> Void = { _ in }) {
     source = OnThisDay(repositories: repositories, timeZone: timeZone)
     signals = SignalDeck(repositories: repositories, now: { now().timeIntervalSince1970 })
     self.day = day
     self.now = now
+    self.onEvent = onEvent
   }
 
   public func candidates(for swipefile: SwipefileRecord, limit: Int, excluding: Set<String>) async throws
@@ -121,8 +144,12 @@ public struct OnThisDayDeck: SwipeDeck {
   @discardableResult
   public func record(swipefileId: String, assetId: String, verdict: Verdict) async throws -> Bool {
     try await source.ensureSwipefile(now: now())
-    return try await signals.record(swipefileId: swipefileId, assetId: assetId, verdict: verdict)
+    let trained = try await signals.record(swipefileId: swipefileId, assetId: assetId, verdict: verdict)
+    onEvent(.swiped)
+    return trained
   }
+
+  public func skipped(assetId: String) { onEvent(.skipped(assetId)) }
 
   public func undo(swipefileId: String, assetId: String) async throws {
     try await signals.undo(swipefileId: swipefileId, assetId: assetId)

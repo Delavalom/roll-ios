@@ -108,6 +108,19 @@ struct StreakTests {
 }
 
 struct WidgetStoreTests {
+  /// An edited photo or a sharper copy is a new file; the same photo isn't.
+  @Test func thePictureNameFollowsTheEditAndTheQuality() {
+    let day = DayKey(year: 2026, month: 12, day: 26)
+    func name(_ modified: Double?, preview: Bool = false) -> String {
+      WidgetSnapshot.pictureName(day: day, id: "ABC/L0/001", modified: modified, isPreview: preview)
+    }
+    #expect(name(100.25) == name(100.25))
+    #expect(name(100.25) != name(100.75))
+    #expect(name(100) != name(100, preview: true))
+    #expect(name(nil) != name(100))
+    #expect(!name(100.25).contains("/"))
+  }
+
   @Test func writesReadsAndDropsOldPictures() throws {
     let store = WidgetStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
     defer { store.clear() }

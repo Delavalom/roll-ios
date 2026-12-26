@@ -28,7 +28,7 @@ a feed or a backup service.
   album only offers new matches on Home; nothing is added without a tap. [Features/Find, Commit/AlbumQueue.swift]
 - **Bring back this day.** "On this day" on Home deals the photos taken on today's date in earlier years, through the same
   swipe, queue and Review & apply as any pile. Its streak is a plain count of days: no reminder, no countdown, no "don't
-  lose it", and a day with no photos never breaks it. [founder 2026-12-26, Overview/OnThisDay.swift, OnThisDay/ThisDay.swift]
+  lose it", and a day with no photos to swipe doesn't break it (after 60 such days in a row it starts again). [founder 2026-12-26, Overview/OnThisDay.swift, OnThisDay/ThisDay.swift]
 - **Show only favorites on the Home Screen.** The widget's picture is a photo the person marked as a favorite, or there
   is no picture. iOS can only say a photo is sensitive when that warning is turned on, so an unflagged photo proves
   nothing. A small copy sits in Roll's shared folder on the iPhone while a widget is installed, and goes when it's

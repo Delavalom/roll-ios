@@ -1,4 +1,6 @@
+import CoreGraphics
 import Foundation
+import Library
 import Observation
 import OnThisDay
 import Overview
@@ -27,6 +29,10 @@ final class OnThisDayModel {
   @ObservationIgnored private let hasWidget: Bool
   @ObservationIgnored private var running: Task<Void, Never>?
   @ObservationIgnored private var again = false
+  /// As of the last refresh asked for, also by one still running.
+  @ObservationIgnored private var canRead = false
+  /// The day's cards that couldn't be shown and were passed over.
+  @ObservationIgnored private var skipped: (day: DayKey, ids: Set<String>) = (DayKey(.now), [])
 
   init(repositories: Repositories, defaults: UserDefaults, thumbnails: any ThumbnailProvider, hasWidget: Bool) {
     self.repositories = repositories
@@ -40,12 +46,13 @@ final class OnThisDayModel {
 
   /// One refresh at a time; calls meanwhile fold into one more.
   func refresh(canRead: Bool) async {
+    self.canRead = canRead
     again = true
     if let running { return await running.value }
     let task = Task {
       while again {
         again = false
-        await load(canRead: canRead)
+        await load()
       }
       running = nil
     }
@@ -53,7 +60,22 @@ final class OnThisDayModel {
     await task.value
   }
 
-  private func load(canRead: Bool) async {
+  /// After a swipe or a skip in `day`'s deck. The last one counts the day right away: Roll may not be opened again
+  /// until tomorrow.
+  func saw(_ event: OnThisDayDeck.Event, in day: DayKey) async {
+    if case .skipped(let id) = event {
+      if skipped.day != day { skipped = (day, []) }
+      skipped.ids.insert(id)
+    }
+    guard let loaded = try? await OnThisDay(repositories: repositories).load(day), isSeen(loaded) else { return }
+    await refresh(canRead: canRead)
+  }
+
+  private func isSeen(_ day: OnThisDay.Day) -> Bool {
+    day.isSeen(skipped: skipped.day == day.day ? skipped.ids : [])
+  }
+
+  private func load() async {
     let source = OnThisDay(repositories: repositories), day = DayKey(.now)
     guard canRead else {
       today = OnThisDay.Day(day: day)
@@ -62,18 +84,23 @@ final class OnThisDayModel {
     }
     guard let loaded = try? await source.load(day) else { return }
     var stored = storedStreak
-    // The days the streak has to look back over, then the widget's days ahead.
+    // The widget's days ahead, then the days since the streak's last one, up to the first that was missed.
     var days: [DayKey: OnThisDay.Day] = [day: loaded]
-    var ask = (1..<WidgetSnapshot.daysAhead).map { day.adding(days: $0) }
+    for ahead in 1..<WidgetSnapshot.daysAhead {
+      let next = day.adding(days: ahead)
+      days[next] = try? await source.load(next)
+    }
     if var past = stored.last?.adding(days: 1) {
-      while past < day, ask.count < WidgetSnapshot.daysAhead + Streak.longestGap {
-        ask.append(past)
+      var looked = 0
+      while past < day, looked < Streak.longestGap {
+        days[past] = try? await source.load(past)
+        if days[past]?.canBeMissed == true { break }
         past = past.adding(days: 1)
+        looked += 1
       }
     }
-    for other in ask { days[other] = try? await source.load(other) }
-    let hadPhotos: (DayKey) -> Bool = { days[$0]?.rows.isEmpty == false }
-    if loaded.isDone {
+    let hadPhotos: (DayKey) -> Bool = { days[$0]?.canBeMissed == true }
+    if isSeen(loaded) {
       stored.complete(today: day, hadPhotos: hadPhotos)
       storedStreak = stored
     }
@@ -103,13 +130,11 @@ final class OnThisDayModel {
       var entry = WidgetSnapshot.Entry(day: day.day, count: day.rows.count, countText: day.countText, years: day.years,
                                        done: day.isDone, streak: streak.current(today: day.day, hadPhotos: hadPhotos))
       if let pick = OnThisDay.pick(day.rows) {
-        let name = "\(day.day)-\(pick.id.prefix(36)).jpg"
-        if !store.hasImage(name), let image = await thumbnails.image(for: pick.id, side: Self.pictureSide) {
-          pictures[name] = UIImage(cgImage: image).jpegData(compressionQuality: 0.8)
-        }
-        if store.hasImage(name) || pictures[name] != nil {
-          entry.image = name
+        let picture = await picture(of: pick, day: day.day, in: store)
+        if let picture {
+          entry.image = picture.name
           entry.imageYear = OnThisDay.year(of: pick)
+          pictures[picture.name] = picture.data
         }
       }
       entries.append(entry)
@@ -118,6 +143,22 @@ final class OnThisDayModel {
     guard snapshot != store.read() || !pictures.isEmpty else { return }
     guard (try? store.write(snapshot, images: pictures)) != nil else { return }
     WidgetCenter.shared.reloadTimelines(ofKind: WidgetStore.widgetKind)
+  }
+
+  /// The photo's file, with its data unless the folder has it. The small copy iOS keeps of an original that's in
+  /// iCloud stands in until the full image is on the iPhone.
+  private func picture(of row: ThisDayRow, day: DayKey, in store: WidgetStore) async -> (name: String, data: Data?)? {
+    func name(isPreview: Bool) -> String {
+      WidgetSnapshot.pictureName(day: day, id: row.id, modified: row.modified, isPreview: isPreview)
+    }
+    func jpeg(_ image: CGImage) -> Data? { UIImage(cgImage: image).jpegData(compressionQuality: 0.8) }
+    let sharp = name(isPreview: false), preview = name(isPreview: true)
+    if store.hasImage(sharp) { return (sharp, nil) }
+    switch await thumbnails.fresh(for: row.id, side: Self.pictureSide, spec: .localBest) {
+    case .image(let image): return jpeg(image).map { (sharp, $0) }
+    case .preview(let image): return store.hasImage(preview) ? (preview, nil) : jpeg(image).map { (preview, $0) }
+    default: return store.hasImage(preview) ? (preview, nil) : nil
+    }
   }
 
   private static func widgetIsInstalled() async -> Bool {

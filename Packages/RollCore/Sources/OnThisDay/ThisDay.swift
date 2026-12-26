@@ -92,7 +92,7 @@ public enum ThisDay {
 }
 
 /// Days in a row the person went through their "On this day" photos. A plain count: nothing reminds, warns or counts
-/// down, and a day with no photos to look at never breaks it.
+/// down, and a day with no photos to swipe doesn't break it (up to `longestGap` in a row).
 public struct Streak: Codable, Equatable, Sendable {
   /// A gap longer than this ends the streak without looking further.
   public static let longestGap = 60

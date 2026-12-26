@@ -30,6 +30,13 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
 
   public init(entries: [Entry]) { self.entries = entries }
 
+  /// The file of a picture. A new name for an edited photo (someone may have cropped something out), and for the full
+  /// image once it's on the iPhone, so neither stays behind the copy made before.
+  public static func pictureName(day: DayKey, id: String, modified: Double?, isPreview: Bool) -> String {
+    let edit = modified.map { String(Int64($0 * 1000)) } ?? "0"
+    return "\(day)-\(id.prefix(36).replacingOccurrences(of: "/", with: "_"))-\(edit)\(isPreview ? "-preview" : "").jpg"
+  }
+
   public func entry(for day: DayKey) -> Entry? { entries.first { $0.day == day } }
 }
 

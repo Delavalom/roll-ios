@@ -93,6 +93,9 @@ private struct AskHome: View {
       .navigationDestination(for: HomeRoute.self, destination: destination)
       .task(id: app.libraryRevision) { await loadFans() }
       .task(id: app.libraryRevision) { await app.onThisDay.refresh(canRead: app.access.canRead) }
+      .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+        Task { await app.onThisDay.refresh(canRead: app.access.canRead) }
+      }
       #if DEBUG
       .task { openAlbumForUITest() }
       #endif

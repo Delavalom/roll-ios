@@ -7,6 +7,8 @@ import SwiftUI
 /// through `CardImageSource` (`CardImageLoader` picks each request).
 protocol ThumbnailProvider: CardImageSource {
   func image(for id: String, side: Int) async -> CGImage?
+  /// Read from the library again, past any cached copy: right after an edit the cache still holds the old photo.
+  func fresh(for id: String, side: Int, spec: ImageRequestSpec) async -> ThumbnailResult
 }
 
 extension ThumbnailProvider {
@@ -14,6 +16,10 @@ extension ThumbnailProvider {
   func image(for id: String, side: Int, spec: ImageRequestSpec) async -> ThumbnailResult {
     if spec.allowsNetwork { return .failed }
     return await image(for: id, side: side).map(ThumbnailResult.image) ?? .failed
+  }
+
+  func fresh(for id: String, side: Int, spec: ImageRequestSpec) async -> ThumbnailResult {
+    await image(for: id, side: side, spec: spec)
   }
 }
 
@@ -63,6 +69,10 @@ final class PhotoThumbnails: ThumbnailProvider, @unchecked Sendable {
       }
     }
     return result
+  }
+
+  func fresh(for id: String, side: Int, spec: ImageRequestSpec) async -> ThumbnailResult {
+    await library.image(id: id, side: side, spec: spec)
   }
 
   private final class CGImageBox {
