@@ -48,6 +48,27 @@ struct EditedPhotoGroupingTests {
     #expect(await home.groupings == 1, "within the interval: dropped without grouping again")
   }
 
+  /// The edit is hidden, then analysed again, all before the groups are made again.
+  @Test(arguments: [Make.hashA, nil]) func groupsKeptWhileIndexingDoNotTakeBackAnEditThatLooksDifferent(_ hash: UInt64?)
+    async throws {
+    let repo = Repositories(try AppDatabase.inMemory()), home = HomeScan(repositories: repo)
+    func row(_ id: String, modified: Double = 1) -> AssetRecord {
+      var r = Make.asset(id, created: 1_000, phash: hash, print: [1, 0, 0])
+      r.modified = modified
+      return r
+    }
+    try await repo.upsertAssets([row("a"), row("b")])
+    #expect(try await home.scan(indexing: true).groups.count == 1)
+
+    try await repo.upsertAssets([row("b", modified: 2)])
+    try await repo.resetForContentChange(ids: ["b"])
+    let edit = Make.asset("x", phash: hash.map { _ in Make.hashB }, print: [0, 0, 1])
+    try await repo.commitSignals([Self.signals("b", like: edit)])
+    #expect(try await home.scan(indexing: true).groups.isEmpty)
+    #expect(await home.groupings == 1)
+    #expect(try await home.scan().groups.isEmpty)
+  }
+
   @Test func memoryVideosDoNotTakeAnEditForACopy() async throws {
     let repo = try await Self.world()
     try await repo.resetForContentChange(ids: ["b"])
@@ -61,7 +82,7 @@ struct EditedPhotoGroupingTests {
     try await repo.upsertAssets([Make.asset("c", created: 1_002, bytes: 5, phash: Make.hashA, print: [1, 0, 0])])
     let home = HomeScan(repositories: repo) {
       if state.failing.withLock({ $0 }) { throw Boom() }
-      return try await CleanupScanner(repositories: repo).groups()
+      return try await CleanupScanner(repositories: repo).grouped()
     }
     _ = try await home.scan()
     state.failing.withLock { $0 = true }
