@@ -46,7 +46,8 @@ struct EditedDuplicatePlanTests {
     #expect(try await Self.deletes(repo, after) == rest)
   }
 
-  /// The kept shot is edited: the queued one is the last copy of the old picture.
+  /// The kept shot is edited: the queued one is the last copy of the old picture. Held back only once Home has grouped
+  /// again: until then the plan still counts the edited shot as the one that stays (known gap).
   @Test func theOnlyCopyLeftIsNotPlannedForDeletion() async throws {
     let repo = Repositories(try AppDatabase.inMemory()), home = HomeScan(repositories: repo)
     try await repo.upsertAssets([Self.shot("a", at: 1_000), Self.shot("b", at: 1_001)])
