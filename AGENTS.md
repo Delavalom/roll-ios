@@ -71,7 +71,7 @@ Packages/RollCore/        Local SwiftPM package; one target per module
                           the activator gets model/ and the marker's ModelIdentity, and only the marker stays; old
                           revision in use until the new one is staged, then deleted), BackgroundTransport (background URLSessions, resumable; its bookkeeping
                           is TransportBook, tested without a network)
-  Store/                  GRDB schema (v1-v12; v10: assetText + FTS5 keyword index, Repositories.keywordCoverage; v11: location,
+  Store/                  GRDB schema (latest version: Schema.swift; v10: assetText + FTS5 keyword index, Repositories.keywordCoverage; v11: location,
                           events, saved searches; v12: assetTag + assetTagRead scene labels, Repositories+Tags; RankingChanges
                           counts tag writes apart as tagGeneration), records, Repositories, VectorStore (actor over EmbeddingIndex),
                           squishJournal, squishRefusal (remembered run-time refusals; hold while asset.modified is unchanged)
