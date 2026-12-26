@@ -51,6 +51,7 @@ extension Indexer {
     let gone = refs.filter { !$0.deleted && !live.contains($0.id) }.map(\.id)
     try await repo.markDeleted(gone, at: Date())
     try await purgeDeletedVectors()
+    await forgetGonePhotos()
     return SyncReport(inserted: inserted, updated: updated, deleted: gone.count)
   }
 

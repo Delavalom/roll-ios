@@ -28,6 +28,8 @@ struct RecordingRepo: IndexRepository {
   let log: EventLog
   /// Runs after each library upsert has committed, before the Indexer hears about it (it can throw in its place).
   var afterUpsert: (@Sendable () async throws -> Void)?
+  /// Runs before photos gone for good are forgotten (it can throw in its place).
+  var onForget: (@Sendable () throws -> Void)?
 
   func upsertAssets(_ records: [AssetRecord], contentChanged: Set<String>) async throws -> [String] {
     let reset = try await base.upsertAssets(records, contentChanged: contentChanged)
@@ -37,6 +39,10 @@ struct RecordingRepo: IndexRepository {
   }
   func assetRefs(ids: [String]?) async throws -> [AssetRef] { try await base.assetRefs(ids: ids) }
   func markDeleted(_ ids: [String], at date: Date) async throws { try await base.markDeleted(ids, at: date) }
+  func forgetGonePhotos(goneBefore date: Date) async throws -> Int {
+    try onForget?()
+    return try await base.forgetGonePhotos(goneBefore: date)
+  }
   func pendingAssetIds(includingEmbedding: Bool, includingCloudOnly: Bool) async throws -> [String] {
     try await base.pendingAssetIds(includingEmbedding: includingEmbedding, includingCloudOnly: includingCloudOnly)
   }

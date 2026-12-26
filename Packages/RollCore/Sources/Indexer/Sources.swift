@@ -33,6 +33,8 @@ public protocol IndexRepository: Sendable {
   func upsertAssets(_ records: [AssetRecord], contentChanged: Set<String>) async throws -> [String]
   func assetRefs(ids: [String]?) async throws -> [AssetRef]
   func markDeleted(_ ids: [String], at date: Date) async throws
+  /// Clears what is stored about photos gone since before `date` (`docs/data-rules/deleted-photos.md`).
+  func forgetGonePhotos(goneBefore date: Date) async throws -> Int
   func pendingAssetIds(includingEmbedding: Bool, includingCloudOnly: Bool) async throws -> [String]
   func pendingAssetCount(includingEmbedding: Bool, includingCloudOnly: Bool) async throws -> Int
   func assets(ids: [String]) async throws -> [AssetRecord]

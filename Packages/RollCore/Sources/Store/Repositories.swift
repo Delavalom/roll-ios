@@ -200,7 +200,7 @@ public struct Repositories: Sendable {
   }
 
   /// Flags the assets as gone from the library. `deletedAt` keeps the first date (`upsertAssets` clears both
-  /// when an asset comes back). Signals and the `embedded` flag stay; the Indexer purges vectors separately.
+  /// when an asset comes back). Signals stay until `forgetGonePhotos`, 30 days later; the Indexer purges vectors separately.
   public func markDeleted(_ ids: [String], at date: Date = Date()) async throws {
     let now = date.timeIntervalSince1970
     for start in stride(from: 0, to: ids.count, by: Self.batchSize) {
