@@ -131,6 +131,32 @@ struct LaunchSyncRaceTests {
     }
   }
 
+  /// The other way round: a write that failed before a sync still reaches the flush after it, which would otherwise
+  /// report results as saved that are back in memory.
+  @Test func aFailedWriteIsNotHiddenByTheSyncQueuedBehindIt() async throws {
+    try await Harness.with(count: 10) { h in
+      let sink = ControlledSink(base: h.store, log: h.log)
+      let indexer = try h.indexer(vectors: sink)
+      try await indexer.sync()
+      sink.gateOpen.withLock { $0 = false }
+      sink.failSaves.withLock { $0 = 1 }
+      let run = Task { try await indexer.run() }
+      try await Harness.waitUntil { sink.saveEntered.withLock { $0 } }
+      let write = await indexer.lastWrite
+      let sync = Task { try await indexer.sync() }
+      try await Harness.waitUntil { await indexer.lastWrite != write }
+      let flush = Task { try await indexer.flush() }
+      try await Task.sleep(for: .milliseconds(20))
+      sink.gateOpen.withLock { $0 = true }
+      await #expect(throws: CocoaError.self) { try await flush.value }
+      _ = try await sync.value
+      _ = await run.result
+      await indexer.waitUntilIdle()
+      try await indexer.flush()
+      #expect(try await h.count("signalsDone = 1 AND embedded = 1") == 10, "and nothing was lost")
+    }
+  }
+
   /// The sync fails after a batch landed: that batch's edited photos still lose their old vectors.
   @Test func aSyncThatFailsPartwayStillPurgesWhatItReset() async throws {
     try await Harness.with(count: Indexer.upsertBatch + 10, videoEvery: nil) { h in
