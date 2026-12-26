@@ -14,7 +14,7 @@ App/                      RollApp (registers IndexScheduler, builds AppModel), R
   EmbedderLoader.swift    GemmaLoader (ModelInstaller + GemmaActivator; in DEBUG, EGCM_MODEL_PATH or a bundled copy override it),
                           ModelIssue / StubLoader (DEBUG only: previews, -UITestStubEmbedder); RollApp's delegate hands
                           background-session events to BackgroundTransport
-  Features/Onboarding/    one intro page, permission, TasteScanView (run(limit: 500)), the paywall (with the scan's PaywallPitch),
+  Features/Onboarding/    one intro page, permission, TasteScanView (run(limit: 500), alone: the model loads after its results), the paywall (with the scan's PaywallPitch),
                           then the setup step (Features/Setup: SetupView, Home's SetupCard)
   Setup/ + AppModel+Setup SetupModel (progress, foreground lease, notification), AppSetupWork (loadModel + indexing loop
                           as RollCore Setup's SetupWork), ContinuedSetup (iOS 26 BGContinuedProcessingTask), SetupText
@@ -83,6 +83,7 @@ Packages/RollCore/        Local SwiftPM package; one target per module
                           open squishes excluded; groups() reads feature prints, scan(groups:) the slim rows),
                           OnThisDay + OnThisDayDeck (dates only, no model; queues __onthisday__; keeps return after 180 days),
                           DuplicateReview (queues __duplicates__ / __similar__), SystemSwipefile (hidden "__" swipefiles),
+                          RatingAsk (when the done screen may ask for a rating; App/Shared/RatingAsker keeps the last ask),
                           PaywallPitch (the paywall's "Free about X on this iPhone" from the on-device headline, 100 MB floor)
   SquishBridge/           ReplaceFlowRunner (ReplaceFlow as Commit's SquishRunner; PreparedRegistry; reconcile),
                           SquishRefusal (UI text), SquishCatalog (skips remembered refusals), SquishQueue (__squish__)

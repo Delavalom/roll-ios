@@ -25,7 +25,7 @@ struct TasteScanView: View {
 
   private var footer: some View {
     VStack(spacing: Roll.Space.s) {
-      ModelStatusView()
+      if model.phase != .idle, model.phase != .scanning { ModelStatusView() }
       Button("Continue", action: onContinue)
         .buttonStyle(.roll(.primary, fullWidth: true))
         .disabled(model.phase == .scanning)
@@ -47,7 +47,7 @@ struct TasteScanView: View {
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityAddTraits(.isHeader)
         .padding(.top, Roll.Space.xl)
-      Text("Roll's on-device AI is sorting them on this iPhone. Nothing about your photos leaves your phone.")
+      Text("Roll is sorting them on this iPhone. Nothing about your photos leaves your phone.")
         .font(Roll.Typeface.body)
         .foregroundStyle(.rollInk2)
         .fixedSize(horizontal: false, vertical: true)

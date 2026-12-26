@@ -36,6 +36,9 @@ a feed or a backup service.
 - **Give the first 50 applied items for free**, counted only after a change succeeds. A declined system prompt
   costs nothing. Album adds are free (`FreeQuota.countsAlbumAdds` false, founder 2026-11-16): adding to an album
   frees no space, and one trip album would otherwise use up the free tier. Deletes and squishes count. [ADR-0003, FreeQuota]
+- **Ask for a rating rarely.** iOS's own prompt, only on the done screen of a cleanup that worked (10 items or more,
+  nothing failed, no Roll Pro notice), once per version and at most every 120 days. Never in onboarding, and never
+  "are you happy?" first. [founder 2026-12-26, Overview/RatingAsk.swift]
 - **Say sizes as "about X"**, for photos and videos only, and only what's on this iPhone (iCloud-only originals
   are counted separately). The paywall repeats the taste scan's or Home's own number, never a new one.
   [ADR-0002, TasteScanModel, Overview/PaywallPitch.swift]
