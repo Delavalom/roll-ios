@@ -15,11 +15,11 @@ final class DeviceQA1Part1Tests: DeviceQABase {
     let app = XCUIApplication()
     // The reset is the point of P1 (a first launch: onboarding, taste scan, the full index from nothing). It can't lose
     // an unfinished squish: with open journal rows it keeps the journal (`AppDatabase.resetForUITests`).
-    app.launchArguments += ["-UITestResetState", "-QAMetrics"]
+    app.launchArguments += ["-UITestResetState", "-QAMetrics", "-UITestLocalPlan"]
     app.launch()
     onboard(app, prefix: "p1-01")
 
-    // The onboarding paywall (real RevenueCat offering; prices may be missing until the sandbox is set up).
+    // The onboarding paywall (a local price: QA runs get no RevenueCat key).
     let close = app.buttons["Close"]
     if close.waitForExistence(timeout: 20) {
       sleep(8)
@@ -118,7 +118,7 @@ final class DeviceQA3ExtrasTests: DeviceQABase {
   func testP2PaywallAndLargeText() throws {
     try requireDeviceQA()
     let app = XCUIApplication()
-    app.launchArguments += ["-QAMetrics", "-UITestOpen", "paywall", "-UITestSkipPaywall"]
+    app.launchArguments += ["-QAMetrics", "-UITestOpen", "paywall", "-UITestLocalPlan", "-UITestSkipPaywall"]
     app.launch()
     let close = app.buttons["Close"]
     XCTAssertTrue(close.waitForExistence(timeout: 30))
@@ -154,7 +154,7 @@ final class DeviceQA3ExtrasTests: DeviceQABase {
       big.terminate()
       let paywall = XCUIApplication()
       paywall.launchArguments += ["-QAMetrics", "-UIPreferredContentSizeCategoryName", size, "-UITestOpen", "paywall",
-                                  "-UITestSkipPaywall"]
+                                  "-UITestLocalPlan", "-UITestSkipPaywall"]
       paywall.launch()
       if paywall.buttons["Close"].waitForExistence(timeout: 30) {
         sleep(8)
