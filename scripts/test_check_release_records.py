@@ -27,7 +27,8 @@ class Records(unittest.TestCase):
 
     def test_versions_compare_as_numbers(self):
         ten = {**LIVE, "version": "1.10"}
-        self.assertEqual(len(run(marketing="1.9", text=HEADER + ROW.replace("1.3 |", "1.10 |", 1), store=[ten])), 1)
+        self.assertEqual(len(run(marketing="1.9", text=HEADER + ROW.replace("1.3", "1.10"), store=[ten])), 1)
+        self.assertEqual(run(marketing="1.10", text=HEADER + ROW.replace("1.3", "1.10"), store=[ten]), [])
 
     def test_a_missing_row_fails(self):
         self.assertEqual(len(run(text=HEADER)), 1)
@@ -40,6 +41,12 @@ class Records(unittest.TestCase):
 
     def test_a_missing_record_file_fails(self):
         self.assertEqual(len(run(exists=lambda name: False)), 1)
+
+    def test_another_versions_record_fails(self):
+        self.assertEqual(len(run(text=HEADER + ROW.replace("1.3-8.md", "1.2-7.md"))), 1)
+
+    def test_a_version_the_store_does_not_have_fails(self):
+        self.assertEqual(len(run(text=HEADER + ROW + ROW.replace("1.3", "1.4"))), 1)
 
     def test_a_product_that_is_not_sold_fails(self):
         storekit = {"products": [{"productID": "roll_pro_lifetime"}], "subscriptionGroups": []}

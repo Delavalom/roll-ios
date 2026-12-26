@@ -3,7 +3,7 @@
 
 Fails when a build was uploaded with a higher number than project.yml's, when an App Store version is newer than
 project.yml's, or has no row in docs/release/README.md, or its row names another build, says it isn't live when it is,
-or links to no existing record; and when AGENTS.md names a Roll Pro product that Roll.storekit doesn't sell.
+or links to no record of its own; when the table lists a version the store doesn't have; and when AGENTS.md names a Roll Pro product that Roll.storekit doesn't sell.
 
 Exit 0: they match. Exit 1: a finding. Exit 2: the check couldn't run (no `asc`, not signed in): never read as a pass.
 Standard library only. Tests: `python3 -m unittest scripts/test_check_release_records.py`.
@@ -16,6 +16,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APP = "6826174715"
+FIRST_NAMED_RECORD = (1, 2)  # from 1.2 on a record is named <version>-<build>.md
 LIVE = {"READY_FOR_DISTRIBUTION", "READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION"}
 
 
@@ -54,12 +55,17 @@ def findings(marketing, build, rows, store, newest_build, record_exists):
         if row is None:
             found.append(f"version {version} has no row in docs/release/README.md")
             continue
-        if item["build"] and row["build"] != item["build"]:
+        if row["build"] != item["build"]:
             found.append(f"version {version} has build {item['build']}, the table says {row['build']}")
         if (item["state"] in LIVE) != row["live"]:
             found.append(f"version {version} is {item['state']}, the table disagrees")
-        if not any(record_exists(name) for name in row["records"]):
-            found.append(f"version {version} links to no release record that exists")
+        records = row["records"]
+        if number(version) >= FIRST_NAMED_RECORD:
+            records = [name for name in records if name == f"{version}-{row['build']}.md"]
+        if not any(record_exists(name) for name in records):
+            found.append(f"version {version} links to no release record of its own that exists")
+    for version in sorted(rows.keys() - {item["version"] for item in store}, key=number):
+        found.append(f"docs/release/README.md lists version {version}, which App Store Connect doesn't have")
     return found
 
 
@@ -84,8 +90,11 @@ def store_facts():
     for version in versions:
         name = version["attributes"]["versionString"]
         detail = asc("versions", "view", "--version-id", version["id"], "--include-build")
-        store.append({"version": name, "state": version["attributes"]["appVersionState"],
-                      "build": detail.get("buildVersion")})
+        state = version["attributes"].get("appVersionState") or version["attributes"].get("appStoreState")
+        build = detail.get("buildVersion")
+        if not state or (state in LIVE and not build):
+            raise RuntimeError(f"App Store Connect gave no state or build for version {name}")
+        store.append({"version": name, "state": state, "build": build or "none"})
     builds = asc("builds", "list", "--app", APP, "--processing-state", "all", "--paginate")["data"]
     if not store or not builds:
         raise RuntimeError("App Store Connect returned no versions or no builds")
