@@ -1,7 +1,7 @@
 import XCTest
 
 /// Task 14's seeded smoke test: onboarding → taste scan → Screenshots pile → swipe left ×5 → Review & apply → Apply →
-/// accept the system delete confirmation → Home's Screenshots count drops by 5.
+/// accept the system delete confirmation → Home's Screenshots count drops by 5 and its cleared total appears.
 ///
 /// Needs the seeded Roll-QA simulator (`just seed-sim`: Photos access granted, 12 screenshots, a few videos). The
 /// launch arguments are honoured in DEBUG builds only (`AppModel.live()`): the stub embedder, no paywall, and a fresh
@@ -95,6 +95,15 @@ final class SmokeTests: XCTestCase {
     XCTAssertTrue(card.waitForExistence(timeout: 15))
     waitUntil(timeout: 30) { Self.screenshotCount(in: card.label) == before - 5 }
     XCTAssertEqual(Self.screenshotCount(in: card.label), before - 5, card.label)
+
+    // And counts what was cleared, the first time something is.
+    let cleared = app.descendants(matching: .any)["home.cleared"].firstMatch
+    XCTAssertTrue(cleared.waitForExistence(timeout: 15), "no cleared total on Home")
+    XCTAssertTrue(cleared.label.contains("cleared") && cleared.label.contains("so far"), cleared.label)
+    let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    shot.name = "home-cleared"
+    shot.lifetime = .keepAlways
+    add(shot)
   }
 
   /// The Photos permission prompt belongs to SpringBoard.
