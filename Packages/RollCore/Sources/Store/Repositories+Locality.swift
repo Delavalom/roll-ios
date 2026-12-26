@@ -37,3 +37,22 @@ extension Repositories {
     }
   }
 }
+
+/// The library beyond the cleanup candidates: which originals still need checking.
+extension Repositories {
+  /// Live assets whose original hasn't been placed yet, largest first.
+  public func uncheckedOriginalIDs() async throws -> [String] {
+    try await database.writer.read { db in
+      try String.fetchAll(db, sql: """
+        SELECT id FROM asset WHERE deleted = 0 AND originalLocal IS NULL ORDER BY estBytes DESC, id
+        """)
+    }
+  }
+
+  /// Live assets whose original was placed before, in no useful order.
+  public func checkedOriginalIDs() async throws -> [String] {
+    try await database.writer.read { db in
+      try String.fetchAll(db, sql: "SELECT id FROM asset WHERE deleted = 0 AND originalLocal IS NOT NULL")
+    }
+  }
+}

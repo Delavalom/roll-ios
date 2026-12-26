@@ -65,16 +65,24 @@ public actor SquishFormatScreen {
     let catalog: SquishCatalog
     if let given { catalog = given } else { catalog = try await SquishCatalog.load(repositories: repositories, keep4K: false) }
     let passed = try await repositories.passedVideoProbes()
+    // `cloudOnly`: the original isn't known to be on this iPhone (not checked yet counts as iCloud).
+    return try await probe(catalog.items.filter {
+      $0.kind == .video && !passed.contains($0.assetID) && !catalog.cloudOnly.contains($0.assetID)
+    }.map(\.assetID))
+  }
+
+  /// Probes `ids`: videos Squish offers, without a stored result and known to be on this iPhone. Stops at `deadline`
+  /// with what it stored; the probe that cuts short is tried again on the next pass.
+  func probe(_ ids: [String], until deadline: ContinuousClock.Instant? = nil) async throws -> Screening {
     var screening = Screening(), inARow = 0
     let probe = probe
-    for item in catalog.items where item.kind == .video && !passed.contains(item.assetID)
-      && !probed.contains(item.assetID) && !timedOut.contains(item.assetID) {
+    for id in ids where !probed.contains(id) && !timedOut.contains(id) {
       try Task.checkCancellation()
-      // `cloudOnly`: the original isn't known to be on this iPhone (not checked yet counts as iCloud).
-      guard !catalog.cloudOnly.contains(item.assetID) else { continue }
-      let id = item.assetID
-      let answer = await Deadline.answer(within: timeout) { await probe.probe(for: id) }
+      let left = deadline.map { min(timeout, $0 - .now) } ?? timeout
+      guard left > .zero else { break }
+      let answer = await Deadline.answer(within: left) { await probe.probe(for: id) }
       try Task.checkCancellation()
+      if answer == nil, let deadline, ContinuousClock.now >= deadline { break }
       guard let answer else {
         timedOut.insert(id)
         screening.timedOut += 1

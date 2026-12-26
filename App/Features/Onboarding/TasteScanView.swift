@@ -53,16 +53,21 @@ struct TasteScanView: View {
         .fixedSize(horizontal: false, vertical: true)
         .padding(.top, Roll.Space.xs)
       VStack(alignment: .leading, spacing: Roll.Space.xs) {
-        StatusLine(text: model.total > 0
-          ? "\(model.processed.formatted()) of \(model.total.formatted()) looked at"
-          : "Reading your library…")
-        if model.total > 0 {
+        StatusLine(text: scanStatus)
+        if model.total > 0, !model.isChecking {
           RollProgressBar(value: Double(model.processed) / Double(model.total))
         }
       }
       .padding(.top, Roll.Space.xl)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  private var scanStatus: String {
+    if model.isChecking { return "Checking what's on this iPhone…" }
+    return model.total > 0
+      ? "\(model.processed.formatted()) of \(model.total.formatted()) looked at"
+      : "Reading your library…"
   }
 
   // MARK: Results
@@ -87,7 +92,8 @@ struct TasteScanView: View {
       }
 
       if !model.found.isEmpty {
-        SectionLabel("Found in your newest photos")
+        // Not "your newest photos": screenshots and big videos come from the whole library, as far as it was checked.
+        SectionLabel("Found on this iPhone so far")
           .padding(.top, Roll.Space.xl)
           .padding(.bottom, Roll.Space.s)
         RollGroup {
