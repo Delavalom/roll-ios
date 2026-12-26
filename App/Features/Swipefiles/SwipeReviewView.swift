@@ -120,7 +120,11 @@ private struct SwipeStack: View {
     .onChange(of: app.modelState) { _, state in
       if state == .ready, model.state == .needsModel { Task { await model.load() } }
     }
+    // A pile opened while photos are still being read fills up as they are.
+    .onChange(of: app.libraryRevision) { Task { await model.libraryChanged() } }
     .onChange(of: model.state) { _, state in
+      // Photos read while the first cards loaded.
+      if state == .ready, model.cards.isEmpty { Task { await model.libraryChanged() } }
       guard state == .ready, !dealt else { return }
       if reduceMotion { dealt = true } else { withAnimation(Roll.Motion.spring) { dealt = true } }
     }
@@ -189,7 +193,17 @@ private struct SwipeStack: View {
   // MARK: Deck
 
   @ViewBuilder private var stack: some View {
-    if model.cards.isEmpty {
+    if model.cards.isEmpty, model.fillsAsRead, app.isReadingLibrary {
+      VStack(spacing: Roll.Space.m) {
+        ProgressView()
+        Text("Still reading your photos").rollTitle()
+        Text("They show up here as Roll reads them on this iPhone.")
+          .font(Roll.Typeface.callout)
+          .foregroundStyle(.rollInk2)
+          .multilineTextAlignment(.center)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+    } else if model.cards.isEmpty {
       VStack(spacing: Roll.Space.m) {
         DoneRing(size: 56)
         Text(model.queued.count > 0 ? "That's the pile" : "All caught up").rollTitle()

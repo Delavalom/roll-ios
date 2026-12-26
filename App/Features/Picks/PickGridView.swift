@@ -59,6 +59,10 @@ struct PickGridScreen: View {
     .toolbar(.hidden, for: .tabBar)
     .safeAreaInset(edge: .bottom) { bar }
     .task { if model.state != .ready { await model.load() } }
+    // Opened empty while photos are still being read: look again as they are. A grid with photos stays put under the user.
+    .onChange(of: app.libraryRevision) {
+      if model.state == .ready, model.sections.isEmpty { Task { await model.load() } }
+    }
     .fullScreenPhoto($fullScreen)
     .lastCheck($request, app: app) { report in
       model.removed(report.deleted)

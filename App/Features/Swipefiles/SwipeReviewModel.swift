@@ -46,6 +46,7 @@ final class SwipeReviewModel {
   @ObservationIgnored private let app: AppModel
   @ObservationIgnored private var history: [(card: SwipefileEngine.Candidate, verdict: Verdict)] = []
   @ObservationIgnored private var refilling = false
+  @ObservationIgnored private var refillAgain = false
   @ObservationIgnored private var exhausted = false
   /// Cards skipped because they couldn't be shown: kept out of this session's refills.
   @ObservationIgnored private var skipped: Set<String> = []
@@ -128,6 +129,17 @@ final class SwipeReviewModel {
     }
     await refreshQueued()
   }
+
+  /// More photos were read: a pile that was empty or nearly so may have cards now. Cards already up stay put.
+  func libraryChanged() async {
+    guard state == .ready, fillsAsRead else { return }
+    exhausted = false
+    // A refill already running may have looked before the change: go once more after it.
+    if refilling { refillAgain = true } else { await refillIfNeeded() }
+  }
+
+  /// A pile's own deck finds photos as they're read; a search answer or On this day is a fixed list.
+  var fillsAsRead: Bool { fixedDeck == nil }
 
   /// Swipes the top card: it leaves the stack at once, and the decision is stored right after. Left is the pile's
   /// action, right keeps, up adds to an album.
@@ -230,7 +242,16 @@ final class SwipeReviewModel {
   private func refillIfNeeded() async {
     guard let deck, !refilling, !exhausted, cards.count < Self.refillBelow else { return }
     refilling = true
-    defer { refilling = false }
+    await refill(from: deck)
+    refilling = false
+    if refillAgain {
+      refillAgain = false
+      exhausted = false
+      await refillIfNeeded()
+    }
+  }
+
+  private func refill(from deck: any SwipeDeck) async {
     let showing = Set(cards.map(\.id))
     if let more = try? await deck.candidates(for: swipefile, limit: Self.batch, excluding: showing.union(skipped)) {
       // Showing when the refill started or now (a swipe may land while it runs).

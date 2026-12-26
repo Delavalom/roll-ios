@@ -417,8 +417,13 @@ final class AppModel {
   /// Something changed what the Store says about the library (also called after a commit).
   func bumpLibrary() {
     libraryRevision &+= 1
-    let running: [IndexProgress.Phase] = [.syncing, .started, .indexing, .thermalPause]
     // Whether duplicates are grouped again is `HomeScan`'s decision: only when something they're made from changed.
-    if onboardingComplete { home.libraryChanged(indexing: indexTask != nil || running.contains(indexProgress.phase)) }
+    if onboardingComplete { home.libraryChanged(indexing: indexTask != nil || isReadingLibrary) }
+  }
+
+  /// Photos are still being read, so a list can be missing some.
+  var isReadingLibrary: Bool {
+    let running: [IndexProgress.Phase] = [.syncing, .started, .indexing, .thermalPause]
+    return running.contains(indexProgress.phase)
   }
 }

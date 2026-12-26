@@ -71,7 +71,8 @@ final class SmokeTests: XCTestCase {
     XCTAssertTrue(queued.waitForExistence(timeout: 30))
     for swiped in 1...5 {
       let top = app.descendants(matching: .any)["swipe.topCard"].firstMatch
-      XCTAssertTrue(top.waitForExistence(timeout: 30), "no card to swipe (\(swiped - 1) swiped)")
+      // The pile can open while photos are still being read; its first cards come as they are.
+      XCTAssertTrue(top.waitForExistence(timeout: swiped == 1 ? 120 : 30), "no card to swipe (\(swiped - 1) swiped)")
       // Keep is enabled only while the top card's photo is on screen (CardGate.decide); before that a swipe snaps back.
       let keep = app.buttons["Keep"]
       waitUntil(timeout: 30) { keep.exists && keep.isEnabled }

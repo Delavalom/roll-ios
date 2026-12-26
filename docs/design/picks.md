@@ -22,6 +22,7 @@ How each cleanup marks many photos at once. Every flow ends in the same last che
   was analysed is in no set. The last check makes the sets again,
   so one edited after it was marked stays (`CommitPlanner.load(copies:)`).
 - Private piles and Blurry have no grid.
+- A pile opened while photos are still being read says so and fills up as they are (`SwipeReviewModel.libraryChanged`).
 
 Tests: `PicksQueueTests`, `DeleteSummaryTests`, `CommitQueueTests` (CommitTests), `SetPicksTests` (OverviewTests),
 `FindSelectionTests` (RankingTests), and `PickFlowTests` (UI, simulator only: it deletes; `-UITestUnlockPro` lifts the
