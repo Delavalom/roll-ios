@@ -1,9 +1,8 @@
 import Foundation
-import Ranking
-import Store
 import Synchronization
 import Testing
 @testable import Overview
+@testable import Store
 
 /// An edited photo keeps its old hash and print until it's analysed again. Grouped by them, the edited version would be
 /// offered for deletion as a copy of the unedited one, so it's in no group until its new signals say it matches.
