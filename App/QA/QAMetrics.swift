@@ -264,7 +264,7 @@ final class QAMetrics {
       "freeableBytes": .int(summary.freeableBytes), "bigVideoSavings": .int(summary.bigVideoSavings),
       "freeableOnDevice": .int(summary.freeableOnDevice), "freeableInCloud": .int(summary.freeableInCloud),
       "bigVideoSavingsOnDevice": .int(summary.bigVideoSavingsOnDevice), "headlineBytes": .int(app.home.headlineBytes),
-      "libraryOnDeviceBytes": .int(summary.library.onDeviceBytes), "libraryInCloudBytes": .int(summary.library.inCloudBytes),
+      "libraryOnDeviceBytes": .int(summary.library.onDeviceBytes), "libraryInCloudBytes": .int(summary.library.notOnDeviceBytes),
       "libraryCount": .int(summary.library.count), "libraryBytes": .int(summary.library.bytes),
       "queuedCount": .int(summary.queued.count), "queuedBytes": .int(summary.queued.bytes),
       "swipefiles": .int(summary.swipefileCount), "indexPhase": .string(Self.phase(app.indexProgress.phase)),
