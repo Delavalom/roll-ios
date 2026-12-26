@@ -1,6 +1,6 @@
 import XCTest
 
-/// Task 14's seeded smoke test: onboarding → taste scan → Screenshots pile → swipe left ×5 → Review & apply → Apply →
+/// Task 14's seeded smoke test: onboarding → taste scan → Swipefiles' Screenshots pile → swipe left ×5 → Review & apply → Apply →
 /// accept the system delete confirmation → Home's Screenshots count drops by 5.
 ///
 /// Needs the seeded Roll-QA simulator (`just seed-sim`: Photos access granted, 12 screenshots, a few videos). The
@@ -60,14 +60,19 @@ final class SmokeTests: XCTestCase {
       return before >= 5
     }
     XCTAssertGreaterThanOrEqual(before, 5, "the seeded library needs at least 5 screenshots (\(card.label))")
-    card.tap()
+    // Home's card opens the pick grid (PickFlowTests); the pile to swipe through is under Swipefiles.
+    app.tabBars.buttons["Swipefiles"].tap()
+    let pile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Screenshots'")).firstMatch
+    XCTAssertTrue(pile.waitForExistence(timeout: 15))
+    pile.tap()
 
     // Swipe the top card left five times (the pile's action: delete).
     let queued = app.staticTexts["swipe.queued"]
     XCTAssertTrue(queued.waitForExistence(timeout: 30))
     for swiped in 1...5 {
       let top = app.descendants(matching: .any)["swipe.topCard"].firstMatch
-      XCTAssertTrue(top.waitForExistence(timeout: 30), "no card to swipe (\(swiped - 1) swiped)")
+      // The pile can open while photos are still being read; its first cards come as they are.
+      XCTAssertTrue(top.waitForExistence(timeout: swiped == 1 ? 120 : 30), "no card to swipe (\(swiped - 1) swiped)")
       // Keep is enabled only while the top card's photo is on screen (CardGate.decide); before that a swipe snaps back.
       let keep = app.buttons["Keep"]
       waitUntil(timeout: 30) { keep.exists && keep.isEnabled }
@@ -78,8 +83,9 @@ final class SmokeTests: XCTestCase {
     }
 
     app.buttons["Review & apply"].tap()
-    let apply = app.buttons["Delete 5 items"]
+    let apply = app.buttons["commit.apply"]
     XCTAssertTrue(apply.waitForExistence(timeout: 15))
+    XCTAssertTrue(apply.label.hasPrefix("Delete 5 photos"), apply.label)
     waitUntil(timeout: 10) { apply.isEnabled }
     apply.tap()
 
@@ -90,6 +96,7 @@ final class SmokeTests: XCTestCase {
     XCTAssertTrue(deleted.waitForExistence(timeout: 30), "the sheet didn't report the delete")
     app.buttons["Done"].tap()
     app.navigationBars.buttons.element(boundBy: 0).tap()
+    app.tabBars.buttons.element(boundBy: 0).tap()
 
     // Home recounts after the commit (scans are throttled to one every 5 s).
     XCTAssertTrue(card.waitForExistence(timeout: 15))

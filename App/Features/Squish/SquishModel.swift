@@ -38,6 +38,7 @@ final class SquishModel {
 
   func isSelected(_ id: String) -> Bool { canSelect(id) && selected.contains(id) }
 
+  var selectedBytes: Int64 { selectedItems.reduce(0) { $0 + $1.estimatedBytes } }
   var selectedSavings: Int64 { selectedItems.reduce(0) { $0 + $1.estimatedSavings } }
 
   /// Refused for their format up front, or by an earlier squish (remembered in the Store until the item changes).

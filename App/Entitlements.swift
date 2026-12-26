@@ -13,8 +13,17 @@ final class Entitlements {
   /// Info.plist key filled from `RC_TEST_STORE_KEY` (RevenueCat Test Store). Empty in Release builds (project.yml).
   static let testStoreKeyInfoKey = "RCTestStoreKey"
 
-  private(set) var isPro = false
+  private(set) var isPro = Entitlements.unlockedForUITest
   private(set) var isConfigured = false
+
+  /// DEBUG: `-UITestUnlockPro` runs without the free limit (bulk deletes on the seeded simulator).
+  private static var unlockedForUITest: Bool {
+    #if DEBUG
+    ProcessInfo.processInfo.arguments.contains("-UITestUnlockPro")
+    #else
+    false
+    #endif
+  }
 
   @ObservationIgnored private var packages: [String: Package] = [:]
   @ObservationIgnored private var updates: Task<Void, Never>?
@@ -51,7 +60,7 @@ final class Entitlements {
   }
 
   private func update(_ info: CustomerInfo) {
-    isPro = info.entitlements[Self.entitlementID]?.isActive == true
+    isPro = info.entitlements[Self.entitlementID]?.isActive == true || Self.unlockedForUITest
   }
 
   /// The one-time Roll Pro package of the current offering (`default`): `$rc_lifetime`, or failing that the first

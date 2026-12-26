@@ -196,7 +196,12 @@ final class AppModel {
     if environment.isLive { entitlements.configure(apiKey: Entitlements.apiKeyFromInfoPlist()) }
     observeProgress()
     setup.observe()
-    Task { try? await ensurePresetSwipefiles() }
+    Task {
+      try? await ensurePresetSwipefiles()
+      // Picks belong to a sheet that's open: a queue left by a killed app isn't anyone's decision any more.
+      try? await PicksQueue.clear(repositories: repositories)
+      try? await DuplicateReview.clearQueues(repositories: repositories)
+    }
     if inBackground, access.canRead {
       loadModel()  // iOS relaunched Roll for the model's download: no scan runs here, so it carries on
     } else {
@@ -412,8 +417,13 @@ final class AppModel {
   /// Something changed what the Store says about the library (also called after a commit).
   func bumpLibrary() {
     libraryRevision &+= 1
-    let running: [IndexProgress.Phase] = [.syncing, .started, .indexing, .thermalPause]
     // Whether duplicates are grouped again is `HomeScan`'s decision: only when something they're made from changed.
-    if onboardingComplete { home.libraryChanged(indexing: indexTask != nil || running.contains(indexProgress.phase)) }
+    if onboardingComplete { home.libraryChanged(indexing: indexTask != nil || isReadingLibrary) }
+  }
+
+  /// Photos are still being read, so a list can be missing some.
+  var isReadingLibrary: Bool {
+    let running: [IndexProgress.Phase] = [.syncing, .started, .indexing, .thermalPause]
+    return running.contains(indexProgress.phase)
   }
 }

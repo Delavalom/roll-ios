@@ -1,15 +1,9 @@
 import Foundation
 import Store
 
-public enum DuplicateReviewError: Error, Equatable {
-  /// The keeper isn't one of the group's members: queuing would delete every member.
-  case keeperNotInGroup
-}
-
-/// Duplicates review (spec §6): the user keeps one shot per group and the others are queued for deletion under a
-/// hidden system swipefile, one per kind (`__duplicates__` for exact copies, `__similar__` for similar shots), so the
-/// commit sheet, quota and Store bookkeeping are the same as for swipe review, and each screen applies only its own
-/// queue.
+/// Duplicates and Similar shots (spec §6). The screens hold the picks (`SetPicks`) and delete them through Commit's
+/// `PicksQueue`; what's remembered between visits is only what the user chose to keep, as `.keep` decisions under a hidden
+/// system swipefile per kind (`__duplicates__` for exact copies, `__similar__` for similar shots).
 public enum DuplicateReview {
   public static func swipefileId(for kind: DuplicateGroup.Kind) -> String {
     kind == .duplicates ? SystemSwipefile.duplicatesId : SystemSwipefile.similarShotsId
@@ -30,23 +24,23 @@ public enum DuplicateReview {
     return record
   }
 
-  /// Queues every member but `keeper` for deletion (in the group's kind's queue), and takes any queued decision off
-  /// `keeper`. Throws `DuplicateReviewError.keeperNotInGroup` (queuing nothing) if `keeper` isn't a member.
-  public static func queue(_ group: DuplicateGroup, keeper: String, repositories: Repositories,
-                           now: Double = Date().timeIntervalSince1970) async throws {
-    guard group.members.contains(keeper) else { throw DuplicateReviewError.keeperNotInGroup }
-    let id = swipefileId(for: group.kind)
-    try await ensureSwipefile(kind: group.kind, repositories: repositories, now: now)
-    try await repositories.undo(swipefileId: id, assetId: keeper)
-    for member in group.members where member != keeper {
-      try await repositories.record(DecisionRecord(swipefileId: id, assetId: member, verdict: .action, decidedAt: now))
-    }
+  /// The shots of this kind the user chose to keep where Roll had picked otherwise (`SetPicks.keptToSave`).
+  public static func kept(_ kind: DuplicateGroup.Kind, repositories: Repositories) async throws -> Set<String> {
+    Set(try await repositories.decisions(for: swipefileId(for: kind)).filter { $0.verdict == .keep }.map(\.assetId))
   }
 
-  /// Takes the group's members off its queue.
-  public static func unqueue(_ group: DuplicateGroup, repositories: Repositories) async throws {
-    for member in group.members {
-      try await repositories.undo(swipefileId: swipefileId(for: group.kind), assetId: member)
+  /// Remembers which shots of a set stay (`kept` empty: Roll's own pick again).
+  public static func saveKept(_ kept: Set<String>, members: [String], kind: DuplicateGroup.Kind,
+                              repositories: Repositories, now: Double = Date().timeIntervalSince1970) async throws {
+    try await ensureSwipefile(kind: kind, repositories: repositories, now: now)
+    try await repositories.setKept(kept, among: members, swipefileId: swipefileId(for: kind), at: now)
+  }
+
+  /// Empties both kinds' queues, once at launch. Before `SetPicks` these screens queued their deletes here; nothing shows
+  /// those queues any more, and a forgotten one would count its shots as leaving. What the user kept stays.
+  public static func clearQueues(repositories: Repositories) async throws {
+    for kind in [DuplicateGroup.Kind.duplicates, .similarShots] {
+      try await repositories.replaceQueue(swipefileId: swipefileId(for: kind), with: [], at: 0)
     }
   }
 
@@ -56,13 +50,8 @@ public enum DuplicateReview {
     return left.count == 1 ? left[0] : group.keeper
   }
 
-  /// Every member but one is queued.
-  public static func isQueued(_ group: DuplicateGroup, queued: Set<String>) -> Bool {
-    group.members.filter { !queued.contains($0) }.count == 1
-  }
-
   /// Each group as `[keeper] + others`, the shape `CommitPlanner.plan(protecting:)` takes, with the keeper the
-  /// queues imply (`queued` holds both kinds' queued ids).
+  /// queue implies (`queued`: everything about to be deleted).
   public static func protectedGroups(_ groups: [DuplicateGroup], queued: Set<String>) -> [[String]] {
     groups.map { group in
       let keeper = keeper(of: group, queued: queued)

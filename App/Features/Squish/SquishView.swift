@@ -25,6 +25,13 @@ private struct SquishList: View {
         if model.needsFullAccess {
           SquishAccessNotice().padding(.top, Roll.Space.s)
         }
+        if !model.catalog.items.isEmpty {
+          BeforeAfter(now: model.selectedBytes, after: model.selectedBytes - model.selectedSavings,
+                      count: model.selectedItems.count)
+            .padding(.top, Roll.Space.s)
+          TrustLine(text: "You keep every video and photo, just smaller. Date, place and albums stay the same.")
+            .padding(.top, Roll.Space.s)
+        }
         options.padding(.top, Roll.Space.s)
         candidates
         if !model.catalog.hdrKept.isEmpty { hdrKept }
@@ -133,6 +140,7 @@ private struct SquishList: View {
           }
           .buttonStyle(PressScale())
           .disabled(!model.canSelect(item.assetID))
+          .accessibilityIdentifier("squish.item")
         }
       }
     }
@@ -195,6 +203,42 @@ private struct SquishList: View {
 
 extension CommitModel: Identifiable {
   nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
+}
+
+/// What the selection takes now and about what it takes after: two bars on the same scale.
+private struct BeforeAfter: View {
+  let now: Int64
+  let after: Int64
+  let count: Int
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Roll.Space.s) {
+      Text(count == 0 ? "Pick what to make smaller" : "Save \(ByteFormat.about(now - after))").rollTitle()
+        .contentTransition(.numericText())
+      if count > 0 {
+        bar("Now", now, color: .rollInk3)
+        bar("Smaller", after, color: .rollInk)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .rollCard()
+    .animation(Roll.Motion.ease, value: now)
+    .accessibilityElement(children: .combine)
+  }
+
+  private func bar(_ title: String, _ bytes: Int64, color: Color) -> some View {
+    VStack(alignment: .leading, spacing: 5) {
+      HStack {
+        Text(title).font(Roll.Typeface.subhead).foregroundStyle(.rollInk2)
+        Spacer()
+        Text(ByteFormat.about(bytes)).font(Roll.Typeface.figure).foregroundStyle(.rollInk)
+      }
+      GeometryReader { proxy in
+        Capsule().fill(color).frame(width: max(8, proxy.size.width * CGFloat(bytes) / CGFloat(max(now, 1))))
+      }
+      .frame(height: 10)
+    }
+  }
 }
 
 /// "Squish needs Full Access to Photos" with a Settings link, as a notice card.
