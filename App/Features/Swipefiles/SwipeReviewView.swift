@@ -4,6 +4,19 @@ import Ranking
 import Store
 import SwiftUI
 
+/// A pile that ends (a month): counts down while it's swiped, says when it's done and offers the next one.
+struct SwipeRun {
+  struct Next {
+    let title: String
+    let open: () -> Void
+  }
+
+  /// Cards left when it opened.
+  let count: Int
+  let doneTitle: String
+  var next: Next?
+}
+
 /// The card stack (spec §5), a step of the same conversation as Ask: the pile's title and a sticker that says how
 /// it's learning, the deck, what's queued, and an action bar where the composer was. Left = the pile's action,
 /// right = keep, up = add to an album, tap = full screen.
@@ -18,13 +31,14 @@ struct SwipeReviewView: View {
   var deck: (any SwipeDeck)?
   /// When each card's photo was taken, if known.
   var taken: [String: Double] = [:]
+  var run: SwipeRun?
   /// After Review & apply closes, with what was applied.
   var onApplied: ((CommitReport?) -> Void)?
   @Environment(AppModel.self) private var app
 
   var body: some View {
     SwipeStack(model: SwipeReviewModel(app: app, swipefile: swipefile, deck: deck), subtitle: subtitle, taken: taken,
-               onApplied: onApplied)
+               run: run, onApplied: onApplied)
   }
 }
 
@@ -32,6 +46,7 @@ private struct SwipeStack: View {
   @State var model: SwipeReviewModel
   let subtitle: String?
   let taken: [String: Double]
+  let run: SwipeRun?
   let onApplied: ((CommitReport?) -> Void)?
   @Environment(AppModel.self) private var app
   @Environment(\.dismiss) private var dismiss
@@ -40,6 +55,8 @@ private struct SwipeStack: View {
   /// True only while a finger is on the top card: gates the back cards' follow spring (`DeckRig`).
   @GestureState private var fingerDown = false
   @State private var committing = false
+  /// Swipes that decided something: each one is felt (iOS's own haptics setting applies).
+  @State private var felt = 0
   @State private var fullScreen: String?
   @State private var dealt = false
   /// The Private pile on an iPhone with no passcode opened without a check: say how to lock it.
@@ -88,6 +105,7 @@ private struct SwipeStack: View {
     }
     .navigationBarBackButtonHidden(true)
     .toolbar(.hidden, for: .tabBar)
+    .sensoryFeedback(.impact(weight: .light), trigger: felt)
     // Full screen hides the stack too: its images stop, and load again on the way back.
     .onAppear { model.appeared() }
     .onDisappear { model.disappeared() }
@@ -125,6 +143,14 @@ private struct SwipeStack: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(model.swipefile.name).rollTitle().lineLimit(2).accessibilityAddTraits(.isHeader)
         Text(subtitle ?? pileLine).font(Roll.Typeface.subhead).foregroundStyle(.rollInk2)
+        if let run, model.state == .ready, !model.cards.isEmpty {
+          Text("\(max(model.cards.count, run.count - model.verdicts.count).formatted()) to go")
+            .font(Roll.Typeface.figure)
+            .foregroundStyle(.rollInk)
+            .contentTransition(.numericText())
+            .animation(Roll.Motion.quick, value: model.verdicts.count)
+            .accessibilityIdentifier("swipe.left")
+        }
       }
       RollSticker(text: learning)
         .animation(Roll.Motion.quick, value: learning)
@@ -169,11 +195,16 @@ private struct SwipeStack: View {
     if model.cards.isEmpty {
       VStack(spacing: Roll.Space.m) {
         DoneRing(size: 56)
-        Text(model.queued.count > 0 ? "That's the pile" : "All caught up").rollTitle()
-        Text(model.queued.count > 0 ? "Review what's queued before anything changes." : "Nothing left in this pile for now.")
+        Text(emptyTitle).rollTitle().multilineTextAlignment(.center)
+        Text(emptyMessage)
           .font(Roll.Typeface.callout)
           .foregroundStyle(.rollInk2)
           .multilineTextAlignment(.center)
+        if let next = run?.next {
+          Button(next.title, action: next.open)
+            .buttonStyle(.rollSecondary)
+            .accessibilityIdentifier("swipe.next")
+        }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     } else {
@@ -212,6 +243,18 @@ private struct SwipeStack: View {
       .offset(y: dealt ? 0 : 60)
       .scaleEffect(dealt ? 1 : 0.92)
     }
+  }
+
+  private var emptyTitle: String {
+    if let run { return model.passedOver > 0 ? "That's all for now" : run.doneTitle }
+    return model.queued.count > 0 ? "That's the pile" : "All caught up"
+  }
+
+  private var emptyMessage: String {
+    if run != nil, model.passedOver > 0 {
+      return "\(model.passedOver.formatted()) \(model.passedOver == 1 ? "photo" : "photos") couldn't be shown. Open this again on Wi-Fi to go through \(model.passedOver == 1 ? "it" : "them")."
+    }
+    return model.queued.count > 0 ? "Review what's queued before anything changes." : "Nothing left in this pile for now."
   }
 
   // MARK: Queue and actions
@@ -323,6 +366,7 @@ private struct SwipeStack: View {
 
   private func swipe(_ verdict: Verdict, from translation: CGSize? = nil) {
     hintSeen()
+    felt += 1
     let exit: CGSize = switch verdict {
     case .action: CGSize(width: -560, height: translation?.height ?? 40)
     case .keep: CGSize(width: 560, height: translation?.height ?? 40)

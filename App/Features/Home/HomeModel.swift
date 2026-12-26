@@ -14,17 +14,21 @@ final class HomeModel {
 
   private(set) var summary = CleanupSummary()
   private(set) var hasLoaded = false
+  /// Everything cleared with Roll so far.
+  private(set) var cleared = CategoryTotal.zero
   /// The device's storage, read with each scan: Home never shows more than the space in use.
   private(set) var storage: StorageSnapshot?
 
   @ObservationIgnored private let scan: HomeScan
+  @ObservationIgnored private let repositories: Repositories
   @ObservationIgnored private var task: Task<Void, Never>?
   @ObservationIgnored private var dirty = false
   @ObservationIgnored private var lastScan: ContinuousClock.Instant?
   @ObservationIgnored private var indexing = false
 
-  init(scan: HomeScan) {
+  init(scan: HomeScan, repositories: Repositories) {
     self.scan = scan
+    self.repositories = repositories
   }
 
   /// - Parameter indexing: whether the Indexer is still working (changed groups are then made again at most every
@@ -40,6 +44,7 @@ final class HomeModel {
           let wait = Self.minimumInterval - (ContinuousClock.now - last)
           if wait > .zero { try? await Task.sleep(for: wait) }
         }
+        if let count = try? await self.repositories.cleared() { self.cleared = CategoryTotal(count) }
         if let fresh = try? await self.scan.scan(indexing: self.indexing) {
           self.summary = fresh
           self.storage = try? StorageStats.snapshot()

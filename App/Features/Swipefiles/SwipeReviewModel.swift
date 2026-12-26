@@ -48,7 +48,7 @@ final class SwipeReviewModel {
   @ObservationIgnored private var refilling = false
   @ObservationIgnored private var exhausted = false
   /// Cards skipped because they couldn't be shown: kept out of this session's refills.
-  @ObservationIgnored private var skipped: Set<String> = []
+  private var skipped: Set<String> = []
   /// Swipes are stored in order, one after another.
   @ObservationIgnored private var pending: Task<Void, Never>?
 
@@ -80,12 +80,15 @@ final class SwipeReviewModel {
     queued.bytes > 0 ? "\(queued.count.formatted()) queued · \(ByteFormat.about(queued.bytes))" : "\(queued.count.formatted()) queued"
   }
 
+  /// Cards skipped because they couldn't be shown.
+  var passedOver: Int { skipped.count }
+
   private var deck: (any SwipeDeck)? { fixedDeck ?? app.deck(for: swipefile) }
 
   /// Whether swipes here train the pile: the engine is attached and the pile ranks by its photos (not by size, and
   /// not on the signal deck). Training itself starts once the pile has enough decisions (`SwipefileEngine`).
   var learns: Bool {
-    guard let deck, !(deck is SignalDeck), !(deck is OnThisDayDeck) else { return false }
+    guard let deck, !(deck is SignalDeck), !(deck is OnThisDayDeck), !(deck is MonthDeck) else { return false }
     return Preset(swipefile: swipefile)?.ranksByBytes != true
   }
 
