@@ -2,8 +2,7 @@ import Foundation
 import Overview
 import Store
 
-/// The checks that follow indexing: where the cleanup candidates' originals are, then the rest of the library's with
-/// what's left of the budget (`LocalityScanner`), then the formats
+/// The checks that follow indexing: where the cleanup candidates' originals are, then the formats
 /// of local big videos (`SquishFormatScreen`). The app runs them once its type lookups have drained, outside the
 /// indexing task (a PhotoKit request that never answers can't hold indexing up; both checks time out), and again when
 /// a later indexing loop drains. Keep one for the launch: the scanner and the screen remember what they checked, so a
@@ -65,8 +64,9 @@ public actor CandidateChecks {
 
   /// `homeCandidates`: Home's latest `CleanupSummary.localityCandidates` (reusing its duplicate groups); nil when Home
   /// hasn't scanned yet, then they're computed with a `HomeScan.scan()`. Squish's items are added either
-  /// way. Returns nil when folded into the running round.
-  public func run(homeCandidates: [String]?) async -> Outcome? {
+  /// way. `onChange` is called each time the Store says something new: after the candidates and formats, then again after
+  /// the rest of the library, which can take a minute. Returns nil when folded into the running round.
+  public func run(homeCandidates: [String]?, onChange: @Sendable () async -> Void = {}) async -> Outcome? {
     guard !running else {
       queued = .some(homeCandidates)
       return nil
@@ -77,14 +77,14 @@ public actor CandidateChecks {
     var next: [String]?? = .some(homeCandidates)
     while case .some(let candidates) = next {
       next = nil
-      total.add(await round(candidates))
+      total.add(await round(candidates, onChange))
       next = queued  // calls made during the round
       queued = nil
     }
     return total
   }
 
-  private func round(_ homeCandidates: [String]?) async -> Outcome {
+  private func round(_ homeCandidates: [String]?, _ onChange: @Sendable () async -> Void) async -> Outcome {
     let start = ContinuousClock.now
     var outcome = Outcome()
     outcome.rounds = 1
@@ -97,10 +97,15 @@ public actor CandidateChecks {
     }
     ids += catalog?.items.map(\.assetID) ?? []
     outcome.candidates = Set(ids).count
-    do { outcome.locality = try await locality.scan(ids, thenLibrary: true) } catch { outcome.incomplete = true }
+    do { outcome.locality = try await locality.scan(ids, leavingRoom: true) } catch { outcome.incomplete = true }
     // Videos found on this iPhone just now are probed in this round too: the catalog is reloaded then.
     let screened = outcome.locality.local > 0 ? nil : catalog
     do { outcome.formats = try await formats.screen(catalog: screened) } catch { outcome.incomplete = true }
+    if outcome.changed { await onChange() }
+    var rest = Outcome()
+    do { rest.locality = try await locality.scanLibrary(skipping: ids, after: outcome.locality) } catch { rest.incomplete = true }
+    if rest.changed { await onChange() }
+    outcome.add(rest)
     outcome.elapsed = ContinuousClock.now - start
     return outcome
   }

@@ -1,5 +1,6 @@
 import Commit
 import Foundation
+import Overview
 import Squish
 import Store
 
@@ -97,7 +98,8 @@ public struct SquishCatalog: Sendable, Equatable {
   public var cloudOnly: Set<String> = []
   /// Dolby Vision videos found before selection (`SquishFormatScreen`): kept as they are, listed with a count.
   public var hdrKept: [NotSquishable] = []
-  /// What the screen selects by default: offered items whose original is on this iPhone, largest first.
+  /// What the screen selects by default: offered items whose original is on this iPhone, largest first. Not videos the
+  /// user kept in the Big videos pile: they're listed, and Home's savings leave them out too.
   public var defaultSelection: [String] = []
 
   public init(items: [SquishPlanItem] = [], notSquishable: [NotSquishable] = [], cloudOnly: Set<String> = [],
@@ -137,7 +139,7 @@ public struct SquishCatalog: Sendable, Equatable {
   /// squishable yet" ("Already compact (HEVC)").
   public static func make(records: [AssetRecord], keep4K: Bool, excluding: Set<String>,
                           refusals: [SquishRefusalRecord] = [], probedVideos: Set<String> = [],
-                          videoFacts: [String: VideoProbeFacts] = [:]) -> SquishCatalog {
+                          videoFacts: [String: VideoProbeFacts] = [:], keptVideos: Set<String> = []) -> SquishCatalog {
     let byId = Dictionary(records.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let remembered = refusals.filter { byId[$0.assetId].map { !$0.deleted } ?? false && !excluding.contains($0.assetId) }
     let refusedIds = Set(remembered.map(\.assetId))
@@ -168,7 +170,7 @@ public struct SquishCatalog: Sendable, Equatable {
                          cloudOnly: Set(records.filter { $0.locality != .onDevice && offered.contains($0.id) }.map(\.id)),
                          hdrKept: refused.filter { $0.reason == SquishRefusal.hdrVideoKept },
                          defaultSelection: items.filter { item in
-                           byId[item.assetID]?.locality == .onDevice
+                           !keptVideos.contains(item.assetID) && byId[item.assetID]?.locality == .onDevice
                              && (item.kind == .photo || probed.contains(item.assetID))
                          }.map(\.assetID))
   }
@@ -180,7 +182,8 @@ public struct SquishCatalog: Sendable, Equatable {
     let facts = try await repositories.videoProbeFacts()
     return make(records: records, keep4K: keep4K, excluding: excluding,
                 refusals: try await repositories.activeSquishRefusals(),
-                probedVideos: Set(facts.keys), videoFacts: facts)
+                probedVideos: Set(facts.keys), videoFacts: facts,
+                keptVideos: try await KeptPhotos.load(repositories).ids[.bigVideos] ?? [])
   }
 }
 

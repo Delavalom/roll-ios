@@ -67,14 +67,15 @@ extension AppModel {
   }
 
   /// After indexing has drained: checks where the originals of cleanup candidates are (Home's latest candidates, so
-  /// its duplicate groups are reused, plus Squish's; not-yet-checked first, largest first, each at most once an hour)
-  /// and, with what's left of the round, the rest of the library's; then local big videos' formats, at utility priority
-  /// with network off. Unknown counts as iCloud until then. Runs outside `indexTask`; a call during a round makes one more round after it (`CandidateChecks`).
+  /// its duplicate groups are reused, plus Squish's; not-yet-checked first, largest first, each at most once an hour),
+  /// then local big videos' formats, then where the rest of the library's originals are, at utility priority with
+  /// network off. Home hears after each part. Unknown counts as iCloud until then. Runs outside `indexTask`; a call during a round makes one more round after it (`CandidateChecks`).
   func startChecks() {
     guard environment.isLive, access.canRead else { return }
     let checks = checks, candidates = home.hasLoaded ? home.summary.localityCandidates : nil
     Task.detached(priority: .utility) { [weak self] in
-      guard let outcome = await checks.run(homeCandidates: candidates) else { return }  // folded into a running round
+      let outcome = await checks.run(homeCandidates: candidates) { [weak self] in await self?.bumpLibrary() }
+      guard let outcome else { return }  // folded into a running round
       #if DEBUG
       let ms = Int(outcome.elapsed.components.seconds * 1000
                    + outcome.elapsed.components.attoseconds / 1_000_000_000_000_000)
@@ -86,7 +87,6 @@ extension AppModel {
         "formats": .int(outcome.formats.recorded), "rounds": .int(outcome.rounds), "ms": .int(ms),
       ])
       #endif
-      if outcome.changed { await self?.bumpLibrary() }
     }
   }
 

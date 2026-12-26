@@ -86,6 +86,32 @@ struct FirstLookTests {
     #expect(look.summary.foundOnDevice.map(\.kind) == [.screenshots, .bigVideos])
   }
 
+  /// Home hears about its own candidates before the rest of the library is checked: that part can take a minute.
+  @Test func candidatesReachHomeBeforeTheRestIsChecked() async throws {
+    let repo = Repositories(try AppDatabase.inMemory())
+    try await repo.upsertAssets([Fakes.shot("s")] + (0..<5).map {
+      AssetRecord(id: "p\($0)", mediaType: 1, subtypes: 0, pixelW: 100, pixelH: 100, estBytes: 500, signalsDone: true)
+    })
+    let checker = AllLocal()
+    let seen = Mutex<[Int]>([])
+    _ = await Self.checks(repo, checker).run(homeCandidates: nil) { seen.withLock { $0.append(checker.checked.count) } }
+    #expect(seen.withLock { $0 } == [1, 6])
+  }
+
+  @Test func aKeptVideoIsListedInSquishButNotSelected() async throws {
+    let repo = Repositories(try AppDatabase.inMemory())
+    try await repo.upsertAssets([Fakes.video("kept"), Fakes.video("v")])
+    _ = await Self.checks(repo, AllLocal()).run(homeCandidates: nil)
+    let pile = SwipefileRecord(id: "preset.bigVideos", name: "Big videos", kind: .preset, preset: "bigVideos", prompts: [],
+                               action: .squish, created: 0)
+    try await repo.save(pile)
+    try await repo.record(DecisionRecord(swipefileId: pile.id, assetId: "kept", verdict: .keep, decidedAt: 1))
+    let catalog = try await SquishCatalog.load(repositories: repo, keep4K: false)
+    #expect(Set(catalog.items.map(\.assetID)) == ["kept", "v"] && catalog.defaultSelection == ["v"])
+    let home = try await CleanupScanner(repositories: repo).scan()
+    #expect(home.bigVideoSavingsOnDevice == catalog.items.first { $0.assetID == "v" }?.estimatedSavings)
+  }
+
   @Test func theChecksAfterIndexingGoOnWhereTheLookStopped() async throws {
     let repo = Repositories(try AppDatabase.inMemory())
     try await repo.upsertAssets((0..<40).map { Fakes.shot("s\($0)") } + [

@@ -11,6 +11,12 @@ struct LibraryLocalityTests {
 
   struct AllLocal: LocalityChecking { func isLocal(_ record: AssetRecord) async -> Bool? { true } }
 
+  /// A round as `CandidateChecks` runs it: the candidates, then the rest of the library.
+  static func round(_ scanner: LocalityScanner, _ ids: [String]) async throws -> Int {
+    let candidates = try await scanner.scan(ids, leavingRoom: true)
+    return try await candidates.checked + scanner.scanLibrary(skipping: ids, after: candidates).checked
+  }
+
   static func plain(_ id: String, bytes: Int64, local: Bool? = nil) -> AssetRecord {
     var r = Make.asset(id, bytes: bytes)
     r.originalLocal = local
@@ -25,7 +31,7 @@ struct LibraryLocalityTests {
     var rounds = 0, checked = 1
     while checked > 0, rounds < 20 {
       let candidates = try await CleanupScanner(repositories: repo).scan().localityCandidates
-      checked = try await scanner.scan(candidates, thenLibrary: true).checked
+      checked = try await Self.round(scanner, candidates)
       #expect(checked <= 20, "never more than the budget")
       rounds += 1
     }
@@ -40,8 +46,7 @@ struct LibraryLocalityTests {
     try await repo.upsertAssets([Fakes.shot("shot", bytes: 10), Self.plain("big", bytes: 900), Self.plain("small", bytes: 50),
                                  Self.plain("mid", bytes: 100)])
     let checker = Fakes.FakeChecker(local: [])
-    _ = try await LocalityScanner(repositories: repo, checker: checker, budget: 3, calm: { true })
-      .scan(["shot"], thenLibrary: true)
+    _ = try await Self.round(LocalityScanner(repositories: repo, checker: checker, budget: 3, calm: { true }), ["shot"])
     #expect(checker.checked == ["shot", "big", "mid"])
   }
 
@@ -52,8 +57,8 @@ struct LibraryLocalityTests {
     try await repo.upsertAssets((0..<10).map { Fakes.shot("s\($0)", bytes: 1_000, local: true) }
       + (0..<10).map { Self.plain("p\($0)", bytes: 500) })
     let checker = Fakes.FakeChecker(local: [])
-    _ = try await LocalityScanner(repositories: repo, checker: checker, budget: 6, calm: { true })
-      .scan((0..<10).map { "s\($0)" }, thenLibrary: true)
+    _ = try await Self.round(LocalityScanner(repositories: repo, checker: checker, budget: 6, calm: { true }),
+                             (0..<10).map { "s\($0)" })
     #expect(checker.checked.filter { $0.hasPrefix("p") }.count == 3)
     #expect(checker.checked.filter { $0.hasPrefix("s") }.count == 3)
   }
@@ -62,7 +67,7 @@ struct LibraryLocalityTests {
     let repo = Repositories(try AppDatabase.inMemory())
     try await repo.upsertAssets([Fakes.shot("shot", bytes: 10), Self.plain("big", bytes: 900)])
     let checker = Fakes.FakeChecker(local: ["shot", "big"])
-    _ = try await LocalityScanner(repositories: repo, checker: checker, calm: { false }).scan(["shot"], thenLibrary: true)
+    _ = try await Self.round(LocalityScanner(repositories: repo, checker: checker, calm: { false }), ["shot"])
     #expect(checker.checked == ["shot"])
   }
 
@@ -70,9 +75,22 @@ struct LibraryLocalityTests {
     let repo = Repositories(try AppDatabase.inMemory())
     try await repo.upsertAssets((0..<LocalityScanner.libraryRechecks + 50).map { Self.plain("p\($0)", bytes: 500, local: true) })
     let checker = Fakes.FakeChecker(local: [])
-    let result = try await LocalityScanner(repositories: repo, checker: checker, calm: { true }).scan([], thenLibrary: true)
+    let result = try await LocalityScanner(repositories: repo, checker: checker, calm: { true })
+      .scanLibrary(skipping: [], after: LocalityScanner.Result())
     #expect(result.checked == LocalityScanner.libraryRechecks)
     #expect(result.changed == result.checked, "an offloaded original leaves the total")
+  }
+
+  /// More known candidates than a round holds: they can't crowd the rest out for good (iOS offloads those too).
+  @Test func theRestIsCheckedAgainEvenBesideManyCandidates() async throws {
+    let repo = Repositories(try AppDatabase.inMemory())
+    try await repo.upsertAssets((0..<50).map { Fakes.shot("s\($0)", bytes: 1_000, local: true) }
+      + (0..<50).map { Self.plain("p\($0)", bytes: 500, local: true) })
+    let checker = Fakes.FakeChecker(local: [])
+    let checked = try await Self.round(LocalityScanner(repositories: repo, checker: checker, budget: 20, calm: { true }),
+                                       (0..<50).map { "s\($0)" })
+    #expect(checked <= 20 && checker.checked.contains { $0.hasPrefix("p") })
+    #expect(checker.checked.filter { $0.hasPrefix("s") }.count >= 10)
   }
 
   @Test func aDeadlineStopsTheScanAndKeepsWhatItFound() async throws {

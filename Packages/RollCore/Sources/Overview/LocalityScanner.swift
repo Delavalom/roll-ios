@@ -16,7 +16,7 @@ public protocol LocalityChecking: Sendable {
 /// (the stored locality stays; unknown counts as iCloud), and after `maxConsecutiveTimeouts` in a row the scan stops
 /// (PhotoKit isn't answering). Run it at utility priority.
 ///
-/// `thenLibrary` spends what the candidates leave of the budget on the rest of the library, so its size on this iPhone
+/// `scanLibrary` spends what the candidates leave of the budget on the rest of the library, so its size on this iPhone
 /// becomes whole too (docs/data-rules/on-phone-totals.md). One check took about 32 ms on an iPhone 13 Pro Max, so a full
 /// round is about a minute of work whatever is in it; the rest is left alone while the iPhone is hot.
 public actor LocalityScanner {
@@ -29,7 +29,7 @@ public actor LocalityScanner {
     public var timedOut: Int
     /// Answers that differ from what was stored (a first answer does): the only ones written.
     public var changed: Int
-    public init(checked: Int, local: Int, iCloud: Int, unanswered: Int, timedOut: Int = 0, changed: Int = 0) {
+    public init(checked: Int = 0, local: Int = 0, iCloud: Int = 0, unanswered: Int = 0, timedOut: Int = 0, changed: Int = 0) {
       self.checked = checked; self.local = local; self.iCloud = iCloud; self.unanswered = unanswered
       self.timedOut = timedOut; self.changed = changed
     }
@@ -43,6 +43,7 @@ public actor LocalityScanner {
   /// Items outside the candidates checked again per scan, picked at random so all of them get their turn: iOS may have
   /// offloaded some since (about 8 s of work).
   public static let libraryRechecks = 250
+  static let saveEvery = 200
 
   private let repositories: Repositories
   private let checker: any LocalityChecking
@@ -67,70 +68,84 @@ public actor LocalityScanner {
     [.nominal, .fair].contains(ProcessInfo.processInfo.thermalState)
   }
 
-  private func isDue(_ id: String, _ now: ContinuousClock.Instant) -> Bool {
-    tried[id].map { now - $0 >= recheckAfter } ?? true
-  }
-
   /// - Parameters:
   ///   - deadline: stop then, with what was found so far; the check it cuts short doesn't count as tried.
-  ///   - thenLibrary: also check the rest of the library, after the candidates nobody has checked.
+  ///   - leavingRoom: stop early enough for `scanLibrary` to follow in the same budget. Candidates nobody has checked
+  ///     are never held back for it; checking known ones again gives up at most half of what's left.
   public func scan(_ candidateIDs: [String], until deadline: ContinuousClock.Instant? = nil,
-                   thenLibrary: Bool = false) async throws -> Result {
-    let now = ContinuousClock.now
-    let candidates = Set(candidateIDs)
-    let due = candidates.filter { isDue($0, now) }
+                   leavingRoom: Bool = false) async throws -> Result {
+    let due = Set(candidateIDs).filter { isDue($0) }
     let records = try await repositories.assetsSlim(ids: Array(due))
     func largestFirst(_ a: AssetRecord, _ b: AssetRecord) -> Bool { (a.estBytes, b.id) > (b.estBytes, a.id) }
     let unchecked = records.filter { $0.originalLocal == nil }.sorted(by: largestFirst)
     let known = records.filter { $0.originalLocal != nil }.sorted(by: largestFirst)
-    let rest = thenLibrary
-      ? try await library(room: budget - unchecked.count, known: known.count, skipping: candidates, now: now)
-      : (first: [], again: [])
-    let restIDs = Set((rest.first + rest.again).map(\.id))
-    let ordered = unchecked + rest.first + known + rest.again
-    var local: [String] = [], iCloud: [String] = [], unanswered = 0, checked = 0, timedOut = 0, inARow = 0
+    var room = budget
+    if leavingRoom, unchecked.count < budget {
+      let rest = try await library(skipping: Set(candidateIDs))
+      room -= min(rest.first.count + min(rest.again.count, Self.libraryRechecks), (budget - unchecked.count) / 2)
+    }
+    return try await check((unchecked + known).prefix(room), until: deadline)
+  }
+
+  /// The rest of the library, once the candidates are done, in the `room` they left of the budget: never checked ones,
+  /// largest first, and a few known ones again. Nothing while the iPhone is hot.
+  public func scanLibrary(skipping candidateIDs: [String], after candidates: Result) async throws -> Result {
+    let room = budget - candidates.checked
+    // PhotoKit wasn't answering a moment ago: don't keep asking.
+    guard room > 0, candidates.timedOut < Self.maxConsecutiveTimeouts else { return Result() }
+    let rest = try await library(skipping: Set(candidateIDs))
+    let again = rest.again.shuffled().prefix(min(Self.libraryRechecks, max(1, room / 4)))
+    let ids = Array(rest.first.prefix(room - again.count)) + again
+    let byId = Dictionary(try await repositories.assetsSlim(ids: ids).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+    return try await check(ids.compactMap { byId[$0] }[...], while: calm)
+  }
+
+  /// What `scanLibrary` could check now: never checked, largest first, and checked before.
+  private func library(skipping candidates: Set<String>) async throws -> (first: [String], again: [String]) {
+    guard calm() else { return ([], []) }
+    let first = try await repositories.uncheckedOriginalIDs(), again = try await repositories.checkedOriginalIDs()
+    return (first.filter { !candidates.contains($0) && isDue($0) }, again.filter { !candidates.contains($0) && isDue($0) })
+  }
+
+  private func isDue(_ id: String) -> Bool { tried[id].map { ContinuousClock.now - $0 >= recheckAfter } ?? true }
+
+  /// Asks for each in turn, storing the answers every `saveEvery`: an app that's closed midway loses little.
+  private func check(_ records: ArraySlice<AssetRecord>, until deadline: ContinuousClock.Instant? = nil,
+                     while mayGoOn: () -> Bool = { true }) async throws -> Result {
+    var result = Result(), local: [String] = [], iCloud: [String] = [], inARow = 0
     let checker = checker
-    for record in ordered.prefix(budget) {
+    for record in records {
       try Task.checkCancellation()
-      if restIDs.contains(record.id), !calm() { continue }
       let left = deadline.map { min(timeout, $0 - .now) } ?? timeout
-      guard left > .zero else { break }
+      guard left > .zero, mayGoOn() else { break }
       let answer = await Deadline.answer(within: left) { await checker.isLocal(record) }
       try Task.checkCancellation()  // a cancelled scan gives up its last check: not tried
       if answer == nil, let deadline, ContinuousClock.now >= deadline { break }
-      checked += 1
+      result.checked += 1
       tried[record.id] = .now
       guard let answer else {
-        unanswered += 1
-        timedOut += 1
+        result.unanswered += 1
+        result.timedOut += 1
         inARow += 1
         if inARow >= Self.maxConsecutiveTimeouts { break }
         continue
       }
       inARow = 0
       switch answer {
-      case true?: local.append(record.id)
-      case false?: iCloud.append(record.id)
-      case nil: unanswered += 1
+      case true?: local.append(record.id); result.local += 1
+      case false?: iCloud.append(record.id); result.iCloud += 1
+      case nil: result.unanswered += 1
+      }
+      if local.count + iCloud.count >= Self.saveEvery {
+        result.changed += try await save(local: local, iCloud: iCloud)
+        local = []; iCloud = []
       }
     }
-    let changed = try await repositories.setOriginalLocal(local, local: true)
-      + repositories.setOriginalLocal(iCloud, local: false)
-    return Result(checked: checked, local: local.count, iCloud: iCloud.count, unanswered: unanswered,
-                  timedOut: timedOut, changed: changed)
+    result.changed += try await save(local: local, iCloud: iCloud)
+    return result
   }
 
-  /// The rest of the library: `first`, never checked, largest first, in at most the part of `room` that leaves half of
-  /// it to known candidates (their answers are Home's headline); `again`, a few known ones.
-  private func library(room: Int, known: Int, skipping candidates: Set<String>,
-                       now: ContinuousClock.Instant) async throws -> (first: [AssetRecord], again: [AssetRecord]) {
-    guard room > 0, calm() else { return ([], []) }
-    func pick(_ ids: [String], _ count: Int) async throws -> [AssetRecord] {
-      let ids = Array(ids.lazy.filter { !candidates.contains($0) && self.isDue($0, now) }.prefix(count))
-      let byId = Dictionary(try await repositories.assetsSlim(ids: ids).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-      return ids.compactMap { byId[$0] }
-    }
-    let first = try await pick(repositories.uncheckedOriginalIDs(), room - min(known, room / 2))
-    return (first, try await pick(repositories.checkedOriginalIDs().shuffled(), Self.libraryRechecks))
+  private func save(local: [String], iCloud: [String]) async throws -> Int {
+    try await repositories.setOriginalLocal(local, local: true) + repositories.setOriginalLocal(iCloud, local: false)
   }
 }
