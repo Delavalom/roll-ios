@@ -11,8 +11,8 @@ let gemmaDir = gemmaPath.hasPrefix("/") ? gemmaPath : "\(Context.packageDirector
 let gemma = Package.Dependency.package(path: gemmaPath)
 let gemmaPkg = "swift"  // path dependencies are identified by their directory name
 
-/// The sibling checkout is required for the app and most modules. Without it (CI while that repo is private and no
-/// token is set, or `ROLL_WITHOUT_GEMMA=1`), the package shrinks to the modules that don't use it, so their tests
+/// The sibling checkout is required for the app and most modules. Without it (a checkout of this repo
+/// alone, or `ROLL_WITHOUT_GEMMA=1`), the package shrinks to the modules that don't use it, so their tests
 /// still run: Library, Signals, Monitor and ModelInstall.
 let hasGemma = Context.environment["ROLL_WITHOUT_GEMMA"] == nil
   && FileManager.default.fileExists(atPath: "\(gemmaDir)/Package.swift")
