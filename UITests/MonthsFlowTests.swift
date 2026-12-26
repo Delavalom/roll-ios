@@ -37,7 +37,7 @@ final class MonthsFlowTests: XCTestCase {
     for swiped in 0..<count {
       waitUntil(timeout: 30) { keep.exists && keep.isEnabled }
       XCTAssertTrue(keep.exists && keep.isEnabled, "card \(swiped + 1) never became decidable")
-      XCTAssertEqual(app.staticTexts["swipe.left"].label, "\(count - swiped) to go")
+      XCTAssertEqual(app.staticTexts["swipe.status"].label, "\(count - swiped) to go")
       if swiped == 0 { shot("months-deck") }
       (swiped == 0 ? delete : keep).tap()
       sleep(1)
@@ -48,7 +48,7 @@ final class MonthsFlowTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["swipe.queued"].label.hasPrefix("1 queued"))
     shot("months-done")
     next.tap()
-    XCTAssertTrue(app.staticTexts["swipe.left"].waitForExistence(timeout: 20), "the next month didn't open")
+    XCTAssertTrue(app.staticTexts["swipe.status"].waitForExistence(timeout: 20), "the next month didn't open")
 
     app.buttons["Back"].tap()
     let done = app.descendants(matching: .any)[id]

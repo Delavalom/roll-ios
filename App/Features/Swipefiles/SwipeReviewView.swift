@@ -143,17 +143,11 @@ private struct SwipeStack: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(model.swipefile.name).rollTitle().lineLimit(2).accessibilityAddTraits(.isHeader)
         Text(subtitle ?? pileLine).font(Roll.Typeface.subhead).foregroundStyle(.rollInk2)
-        if let run, model.state == .ready, !model.cards.isEmpty {
-          Text("\(max(model.cards.count, run.count - model.verdicts.count).formatted()) to go")
-            .font(Roll.Typeface.figure)
-            .foregroundStyle(.rollInk)
-            .contentTransition(.numericText())
-            .animation(Roll.Motion.quick, value: model.verdicts.count)
-            .accessibilityIdentifier("swipe.left")
-        }
       }
       RollSticker(text: learning)
+        .contentTransition(.numericText())
         .animation(Roll.Motion.quick, value: learning)
+        .accessibilityIdentifier("swipe.status")
       if showsNoPasscodeNote {
         Label(SwipefileListModel.noPasscodeNote, systemImage: "lock.open")
           .font(Roll.Typeface.caption)
@@ -177,11 +171,19 @@ private struct SwipeStack: View {
     }
   }
 
-  /// What this session's swipes add up to. Only what happened: counts, never an invented score.
+  /// What this session's swipes add up to. Only what happened: counts, never an invented score. A pile that ends counts
+  /// down; "on target" is only for piles that learn, since a month or a day has no target.
   private var learning: String {
     if model.justUndid { return "Undone · that swipe is off the pile" }
+    if let run, model.state == .ready, !model.cards.isEmpty {
+      return "\(max(model.cards.count, run.count - model.verdicts.count).formatted()) to go"
+    }
     if model.looksDone { return "Looks done · finish when you’re ready" }
     let (hits, of) = model.onTarget()
+    guard model.learns || of == 0 else {
+      let swiped = model.verdicts.count
+      return "\(swiped.formatted()) \(swiped == 1 ? "swipe" : "swipes") so far"
+    }
     switch of {
     case 0: return model.learns ? "Learns from your swipes" : "Nothing changes until you apply"
     case 1, 2: return "\(of) \(of == 1 ? "swipe" : "swipes") so far"
