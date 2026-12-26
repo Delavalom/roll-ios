@@ -6,7 +6,7 @@ import Testing
 @testable import Indexer
 
 /// Edits made before v13, while Roll was closed (`docs/data-rules/launch-sync.md`): the first sync that learns a
-/// photo's edit date compares it with when Roll read the photo's words or labels. Edited after that, they are certainly
+/// photo's edit date compares it with when Roll last read the photo's words and labels, the older of the two. Edited after that, they are certainly
 /// the old picture's, so the photo is reset, once.
 struct PastEditRepairTests {
   static let id = FakeLibrary.id(3)
