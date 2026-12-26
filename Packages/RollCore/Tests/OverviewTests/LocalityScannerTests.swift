@@ -40,7 +40,7 @@ struct LocalityScannerTests {
     let checker = FakeChecker(local: ["u2"], unanswered: ["x"])
     let result = try await LocalityScanner(repositories: repo, checker: checker, budget: 3).scan(["u1", "u2", "k", "x"])
     #expect(checker.checked == ["u2", "x", "u1"], "unchecked first, largest first; the known one waits")
-    #expect(result == LocalityScanner.Result(checked: 3, local: 1, iCloud: 1, unanswered: 1))
+    #expect(result == LocalityScanner.Result(checked: 3, local: 1, iCloud: 1, unanswered: 1, changed: 2))
     let rows = try await repo.assets(ids: ["u1", "u2", "k", "x"])
     #expect(rows.map(\.locality) == [.iCloud, .onDevice, .onDevice, .unknown])
   }
@@ -82,7 +82,7 @@ struct LocalityScannerTests {
     let scanner = LocalityScanner(repositories: repo, checker: checker, timeout: .milliseconds(50))
     let result = try await scanner.scan(["hung", "ok"])
     #expect(checker.checked == ["hung", "ok"], "the scan goes on past the hung check")
-    #expect(result == LocalityScanner.Result(checked: 2, local: 1, iCloud: 0, unanswered: 1, timedOut: 1))
+    #expect(result == LocalityScanner.Result(checked: 2, local: 1, iCloud: 0, unanswered: 1, timedOut: 1, changed: 1))
     checker.releaseAsLocal()
     #expect(try await repo.asset(id: "hung")?.locality == .unknown, "never on-device: unknown counts as iCloud")
     #expect(try await repo.asset(id: "ok")?.locality == .onDevice)

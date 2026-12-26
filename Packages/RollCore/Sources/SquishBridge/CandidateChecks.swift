@@ -21,8 +21,9 @@ public actor CandidateChecks {
 
     public init() {}
 
-    /// Whether the Store changed (Home's numbers and Squish's list should refresh).
-    public var changed: Bool { locality.local + locality.iCloud + formats.recorded > 0 }
+    /// Whether the Store now says something else (Home's numbers and Squish's list should refresh). A check that
+    /// answers what's already stored isn't a change; a format is only probed while none is stored, so each counts.
+    public var changed: Bool { locality.changed + formats.recorded > 0 }
 
     mutating func add(_ other: Outcome) {
       candidates = max(candidates, other.candidates)
@@ -31,6 +32,7 @@ public actor CandidateChecks {
       locality.iCloud += other.locality.iCloud
       locality.unanswered += other.locality.unanswered
       locality.timedOut += other.locality.timedOut
+      locality.changed += other.locality.changed
       formats.refused += other.formats.refused
       formats.recorded += other.formats.recorded
       formats.timedOut += other.formats.timedOut
@@ -40,20 +42,24 @@ public actor CandidateChecks {
   }
 
   private let repositories: Repositories
+  private let home: HomeScan
   private let locality: LocalityScanner
   private let formats: SquishFormatScreen
   private var running = false
   /// A call made during a round: its candidates (`.some(nil)`: compute them).
   private var queued: [String]??
 
-  public init(repositories: Repositories, locality: LocalityScanner, formats: SquishFormatScreen) {
+  /// `home`: Home's own scan, so candidates computed here reuse (or wait for) its groups; nil makes a separate one.
+  public init(repositories: Repositories, home: HomeScan? = nil, locality: LocalityScanner,
+              formats: SquishFormatScreen) {
     self.repositories = repositories
+    self.home = home ?? HomeScan(repositories: repositories)
     self.locality = locality
     self.formats = formats
   }
 
   /// `homeCandidates`: Home's latest `CleanupSummary.localityCandidates` (reusing its duplicate groups); nil when Home
-  /// hasn't scanned yet, then they're computed with a full `CleanupScanner.scan()`. Squish's items are added either
+  /// hasn't scanned yet, then they're computed with a `HomeScan.scan()`. Squish's items are added either
   /// way. Returns nil when folded into the running round.
   public func run(homeCandidates: [String]?) async -> Outcome? {
     guard !running else {
@@ -82,7 +88,7 @@ public actor CandidateChecks {
     if let homeCandidates {
       ids = homeCandidates
     } else {
-      ids = (try? await CleanupScanner(repositories: repositories).scan().localityCandidates) ?? []
+      ids = (try? await home.scan().localityCandidates) ?? []
     }
     ids += catalog?.items.map(\.assetID) ?? []
     outcome.candidates = Set(ids).count

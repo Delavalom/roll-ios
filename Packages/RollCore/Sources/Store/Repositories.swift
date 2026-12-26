@@ -20,7 +20,7 @@ public struct Repositories: Sendable {
     "mediaType", "subtypes", "created", "pixelW", "pixelH", "duration", "isFavorite", "burstId", "uti", "estBytes",
     "modified", "lat", "lon", "locationChecked",
   ]
-  private static let allColumns = ["id"] + libraryColumns + [
+  static let allColumns = ["id"] + libraryColumns + [
     "cloudOnly", "embedded", "signalsDone", "blur", "aesthetic", "isUtility", "sensitive", "phash", "featurePrint", "deleted",
     "deletedAt", "attempts", "source", "previewSide", "originalLocal", "eventId",
   ]
@@ -137,18 +137,6 @@ public struct Repositories: Sendable {
     // A cloud-only row with a local preview can still be embedded from that preview without the network.
     if !includingCloudOnly { sql += " AND (cloudOnly = 0 OR source IS NOT NULL)" }
     return sql
-  }
-
-  /// Records the result of checking whether the originals of `ids` are on the device (`AssetRecord.locality`). Nothing
-  /// else changes. Unknown ids are ignored.
-  public func setOriginalLocal(_ ids: [String], local: Bool) async throws {
-    guard !ids.isEmpty else { return }
-    try await database.writer.write { db in
-      for start in stride(from: 0, to: ids.count, by: Self.batchSize) {
-        let batch = Array(ids[start..<min(start + Self.batchSize, ids.count)])
-        _ = try AssetRecord.filter(keys: batch).updateAll(db, Column("originalLocal").set(to: local))
-      }
-    }
   }
 
   /// Live photos without a looked-up file type that are at least `minPixels` and have none of `excludingSubtypes`,
@@ -326,9 +314,8 @@ public struct Repositories: Sendable {
   /// `liveAssets()` without the feature prints (each about 3 KB; `featurePrint` is nil): enough for totals, sizes and
   /// squish candidates. Only duplicate grouping needs the prints.
   public func liveAssetsSlim() async throws -> [AssetRecord] {
-    let columns = Self.allColumns.map { $0 == "featurePrint" ? "NULL AS featurePrint" : $0 }.joined(separator: ", ")
-    return try await database.writer.read { db in
-      try AssetRecord.fetchAll(db, sql: "SELECT \(columns) FROM asset WHERE deleted = 0 ORDER BY created DESC, id")
+    try await database.writer.read { db in
+      try AssetRecord.fetchAll(db, sql: "SELECT \(Self.slimColumns) FROM asset WHERE deleted = 0 ORDER BY created DESC, id")
     }
   }
 

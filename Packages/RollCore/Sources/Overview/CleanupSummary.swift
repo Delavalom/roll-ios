@@ -202,7 +202,7 @@ public struct CleanupSummary: Sendable, Equatable {
 
 /// Reads the Store and builds a `CleanupSummary`, in two parts with different costs:
 /// - `groups()` reads every live row with its feature print (about 3 KB each) and runs `DuplicateGrouper` (each print
-///   decoded at most once). Run it when indexing finishes, or now and then while it runs.
+///   decoded at most once). The app goes through `HomeScan`, which runs it only when a grouping input changed.
 /// - `scan(groups:)` reads the slim rows (`liveAssetsSlim`, no prints) and does the totals, reusing earlier groups.
 ///   Ids that left the library since the groups were made are dropped.
 public struct CleanupScanner: Sendable {
