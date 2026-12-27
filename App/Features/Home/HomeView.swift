@@ -13,6 +13,9 @@ enum HomeRoute: Hashable {
   case squish
   /// Today's photos from earlier years.
   case onThisDay
+  /// The library by month, and one month (as it was when it opened).
+  case months
+  case month(Months.Month)
   /// Swiping through an Ask answer (by answer id).
   case ask(Int)
   /// "Make album" from an answer or a section (by draft id, `AskModel.albumDrafts`).
@@ -93,6 +96,7 @@ private struct AskHome: View {
       .navigationDestination(for: HomeRoute.self, destination: destination)
       .task(id: app.libraryRevision) { await loadFans() }
       .task(id: app.libraryRevision) { await app.onThisDay.refresh(canRead: app.access.canRead) }
+      .onChange(of: app.libraryRevision, initial: true) { app.months.libraryChanged() }
       .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
         Task { await app.onThisDay.refresh(canRead: app.access.canRead) }
       }
@@ -107,6 +111,7 @@ private struct AskHome: View {
             await app.refreshIfKeepsChanged()
           }
           Task { await app.onThisDay.refresh(canRead: app.access.canRead) }
+          Task { await app.months.refresh() }
         }
       }
       .onChange(of: app.opensOnThisDay, initial: true) { _, opens in
@@ -164,6 +169,7 @@ private struct AskHome: View {
       .accessibilityAddTraits(.isHeader)
       .padding(.top, Roll.Space.m)
     libraryLine.padding(.top, Roll.Space.xs)
+    clearedLine
 
     VStack(spacing: Roll.Space.s) {
       SetupCard()
@@ -172,6 +178,7 @@ private struct AskHome: View {
         if let draft = app.living.draft(for: saved) { path.append(.album(model.store(draft))) }
       }
       OnThisDayCard(model: app.onThisDay)
+      MonthsCard(model: app.months)
     }
     .padding(.top, Roll.Space.l)
 
@@ -235,6 +242,20 @@ private struct AskHome: View {
       }
       .font(Roll.Typeface.subhead)
       .foregroundStyle(.rollInk2)
+    }
+  }
+
+  /// Everything cleared with Roll: one number, with the part that wasn't on this iPhone apart.
+  @ViewBuilder private var clearedLine: some View {
+    if let cleared = SizeWording.clearedSoFar(app.home.cleared) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(cleared.title).font(Roll.Typeface.subhead.weight(.semibold)).foregroundStyle(.rollInk)
+        if let note = cleared.note { Text(note).font(Roll.Typeface.caption).foregroundStyle(.rollInk3) }
+      }
+      .fixedSize(horizontal: false, vertical: true)
+      .padding(.top, Roll.Space.xs)
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("home.cleared")
     }
   }
 
@@ -395,6 +416,8 @@ private struct AskHome: View {
     case .swipefile(let preset): SwipeReviewView(swipefile: preset.swipefile(created: 0))
     case .squish: SquishView()
     case .onThisDay: OnThisDayView(model: app.onThisDay)
+    case .months: MonthsView(model: app.months)
+    case .month(let month): MonthView(model: app.months, month: month) { path = [.months, .month($0)] }
     case .album(let id):
       if let draft = model.albumDrafts[id] {
         AlbumMakerView(model: AlbumMakerModel(app: app, draft: draft), done: { path.removeAll() })

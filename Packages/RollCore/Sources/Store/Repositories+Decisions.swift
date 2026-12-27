@@ -103,16 +103,19 @@ extension Repositories {
   /// After a library change succeeded: marks `decisions` applied and flags `deletedAssetIds` as gone
   /// (keeping any earlier `deletedAt`), all in one transaction, so the queue and the asset table never
   /// disagree about what happened. Decisions may span swipefiles. Unknown keys and ids are ignored.
+  /// The deleted assets are added to what Roll has cleared (`cleared()`), each at its own size or at what `saved` says.
   ///
   /// `takingDeletesOff`: photos that just became the last of their set. Deletes still waiting for them go, in every
   /// swipefile; their other decisions stay.
-  public func recordApplied(_ decisions: [DecisionKey], deletedAssetIds: [String], takingDeletesOff lastShots: [String] = [],
+  public func recordApplied(_ decisions: [DecisionKey], deletedAssetIds: [String], saved: [String: Int64] = [:],
+                            takingDeletesOff lastShots: [String] = [],
                             at date: Date = Date()) async throws {
     guard !decisions.isEmpty || !deletedAssetIds.isEmpty else { return }
     let now = date.timeIntervalSince1970
     try await database.writer.write { db in
       let statement = try db.cachedStatement(sql: "UPDATE decision SET applied = 1 WHERE swipefileId = ? AND assetId = ?")
       for key in decisions { try statement.execute(arguments: [key.swipefileId, key.assetId]) }
+      try Self.addCleared(db, ids: deletedAssetIds, saved: saved)
       for start in stride(from: 0, to: deletedAssetIds.count, by: Self.batchSize) {
         let batch = Array(deletedAssetIds[start..<min(start + Self.batchSize, deletedAssetIds.count)])
         _ = try AssetRecord.filter(keys: batch).updateAll(

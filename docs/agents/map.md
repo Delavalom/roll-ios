@@ -41,6 +41,8 @@ App/                      RollApp (registers IndexScheduler, builds AppModel), R
   Entitlements.swift      @Observable @MainActor RevenueCat wrapper (the only RevenueCat import): isPro, offerings,
                           purchase, restore; conforms to ProStatus and PurchaseProvider
   Features/Paywall/       PaywallView + PaywallModel over PurchaseProvider (MockPurchaseProvider for previews)
+  Features/Months/        MonthsModel (every month with its count and what's left, the one to offer), Home's card, the list by
+                          year, one month's screen (SwipeReviewView + MonthDeck + SwipeRun: "N to go", done, next month)
 Widget/                   RollWidget extension ("On this day", small and medium): links only OnThisDay and reads the snapshot in
                           the App Group container; no database, Photos access or network. Taps open roll://on-this-day
 Packages/RollCore/        Local SwiftPM package; one target per module
@@ -81,6 +83,7 @@ Packages/RollCore/        Local SwiftPM package; one target per module
   Overview/               CleanupSummary/CleanupScanner (Home categories, duplicate groups minus keepers, freeable total:
                           deletions at full size + big videos at SquishPlanner.offer savings; journaled copies and
                           open squishes excluded; groups() reads feature prints, scan(groups:) the slim rows),
+                          Months + MonthDeck (MonthKey, dates only, no model; queues __months__; a kept photo stays decided),
                           OnThisDay + OnThisDayDeck (dates only, no model; queues __onthisday__; keeps return after 180 days),
                           DuplicateReview (queues __duplicates__ / __similar__), SystemSwipefile (hidden "__" swipefiles),
                           RatingAsk (when the done screen may ask for a rating; App/Shared/RatingAsker keeps the last ask),
