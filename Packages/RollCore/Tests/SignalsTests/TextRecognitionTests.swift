@@ -1,9 +1,25 @@
 import CoreGraphics
 import Testing
+import Vision
 @testable import Signals
 
 struct TextRecognitionTests {
-  @Test func readsTheWordsOfAScreenshot() async throws {
+  /// False on GitHub's virtual Macs, where Vision's accurate text request throws. Asks Vision itself, not
+  /// `TextRecognizer`, so a bug in ours still fails these tests.
+  @Sendable static func visionReadsText() async throws -> Bool {
+    var request = RecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    do {
+      _ = try await request.perform(on: try Fixtures.image("screenshot.png"))
+      return true
+    } catch {
+      print("Vision can't read text on this host: \(error)")
+      return false
+    }
+  }
+
+  @Test(.enabled("Vision can't read text on this host", visionReadsText))
+  func readsTheWordsOfAScreenshot() async throws {
     let text = try #require(try await TextRecognizer().recognize(try Fixtures.image("screenshot.png")))
     let lower = text.lowercased()
     for word in ["kitten", "boarding", "ramen", "whiteboard", "10:32"] {
@@ -11,7 +27,8 @@ struct TextRecognitionTests {
     }
   }
 
-  @Test func aBlankImageHasNoWords() async throws {
+  @Test(.enabled("Vision can't read text on this host", visionReadsText))
+  func aBlankImageHasNoWords() async throws {
     #expect(try await TextRecognizer().recognize(Fixtures.solid(width: 200, height: 400, gray: 255)) == "")
   }
 

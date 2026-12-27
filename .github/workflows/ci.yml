@@ -50,6 +50,7 @@ jobs:
 
       - name: RollCore unit tests
         working-directory: roll-ios/Packages/RollCore
+        timeout-minutes: 25  # takes about 5; a test that hangs shouldn't hold the runner for an hour
         run: swift test --parallel --xunit-output .build/test-results.xml
 
       - name: Build the app for the iOS Simulator

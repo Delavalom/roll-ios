@@ -69,9 +69,9 @@ struct FirstLookTests {
     let repo = Repositories(try AppDatabase.inMemory())
     try await repo.upsertAssets((0..<400).map { Fakes.shot("s\($0)") })
     let checker = AllLocal(delay: .milliseconds(10))
-    let start = ContinuousClock.now
     let look = try await Self.checks(repo, checker).firstLook(within: .milliseconds(500))
-    #expect(ContinuousClock.now - start < .seconds(3))
+    // Checking all 400 takes at least 4 s. Counted, not timed: a busy machine can hold any test up for many seconds.
+    #expect(checker.checked.count < 400)
     let found = look.summary[.screenshots].onDeviceBytes
     #expect(found > 0 && found < 800_000_000)
   }
