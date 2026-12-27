@@ -67,6 +67,15 @@ struct FreeAllowanceTests {
     #expect(try await quota.allowance(for: [SheetQueues.squishId]) == FreeAllowance(remaining: 50, here: 60, elsewhere: 1))
   }
 
+  /// The same for picks: they're only waiting while their last check is open.
+  @Test func leftoverPicksClaimNothingFromOtherPiles() async throws {
+    try await queue(["a"], in: CF.swipefile("p"))
+    try await repo.upsertAssets(ids("v", 60).map { CF.asset($0) })
+    try await PicksQueue.replace(with: ids("v", 60), repositories: repo)
+    #expect(try await quota.allowance(for: ["p"]) == FreeAllowance(remaining: 50, here: 1))
+    #expect(try await quota.allowance(for: [PicksQueue.swipefileId]) == FreeAllowance(remaining: 50, here: 60, elsewhere: 1))
+  }
+
   @Test func aPhotoPickedHereAndQueuedInAnotherPileCountsOnce() async throws {
     try await queue(ids("v", 30), in: CF.swipefile("p"))
     let picked = Set(ids("v", 30))

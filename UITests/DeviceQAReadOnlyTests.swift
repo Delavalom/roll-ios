@@ -73,8 +73,8 @@ final class DeviceQA1Part1Tests: DeviceQABase {
           shot("p1-05-squish-not-squishable")
         }
       }
-      if kind == "duplicates" || kind == "similarShots" {
-        let group = app.buttons["duplicates.group"].firstMatch
+      if kind == "similarShots" {
+        let group = app.buttons["day.0.look"].firstMatch
         if group.exists, group.isHittable {
           let list = app.navigationBars.firstMatch.identifier
           group.tap()
@@ -86,7 +86,7 @@ final class DeviceQA1Part1Tests: DeviceQABase {
             || app.descendants(matching: .any)["swipe.topCard"].firstMatch.exists {
             back(app)
           } else {
-            attachText("p1-05-\(name)-group-not-opened", "the tap on the first group didn't open it")
+            attachText("p1-05-\(name)-group-not-opened", "the tap on the first day didn't open it")
           }
         }
       }
@@ -178,7 +178,10 @@ final class DeviceQA3ExtrasTests: DeviceQABase {
     let card = app.buttons["home.card.screenshots"]
     XCTAssertTrue(card.waitForExistence(timeout: 60))
     sleep(5)
-    card.tap()
+    app.tabBars.buttons["Swipefiles"].tap()
+    let pile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Screenshots'")).firstMatch
+    XCTAssertTrue(pile.waitForExistence(timeout: 15))
+    pile.tap()
     let top = app.descendants(matching: .any)["swipe.topCard"].firstMatch
     XCTAssertTrue(top.waitForExistence(timeout: 30), "no screenshot to queue")
     let queued = app.staticTexts["swipe.queued"]

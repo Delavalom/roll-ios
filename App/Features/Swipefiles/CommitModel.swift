@@ -15,6 +15,8 @@ final class CommitModel {
     case loading
     case ready
     case applying
+    /// "Try with 10 first" deleted its 10; the rest of the plan waits for "delete the other N" or "Stop here".
+    case tried
     case done(CommitReport)
     /// The user declined a system prompt. Nothing more was applied or spent; verified squish copies may be waiting.
     case cancelled(CommitReport)
@@ -30,27 +32,56 @@ final class CommitModel {
     var id: String { assetID }
   }
 
+  /// Deletes "Try with 10 first" makes, and the least a plan needs for trying to be worth a second question.
+  static let trialCount = 10
+  static let trialFrom = 20
+
   let swipefileIds: [String]
+  /// What a pick screen marked (Duplicates, a grid, the checklist): queued under `PicksQueue` while the sheet is open.
+  let picks: [String]?
+  /// The picks that are copies (`DeleteRequest.copies`).
+  private let copies: Set<String>
+  /// What the pick screen promises stays ("One photo of every set stays.").
+  let stays: String?
   let keep4K: Bool
   let allowNetwork: Bool
   private(set) var phase: Phase = .loading
   private(set) var plan = CommitPlan()
   private(set) var progressText: String?
+  /// What the last check says about the plan's deletes.
+  private(set) var summary = DeleteSummary()
+  /// What "Try with 10 first" deleted, while the rest of its plan waits for an answer.
+  private(set) var tried: [String] = []
   /// Items the free limit held back from the last run, still queued. The done screen says so.
   private(set) var heldBack = 0
 
+  @ObservationIgnored private var picksQueued = false
   @ObservationIgnored private let app: AppModel
   @ObservationIgnored private var committer: PhotoKitCommitter?
-  /// What this sheet applied in runs before the current one (Roll Pro unlocked for the rest, or a retry); every later
-  /// report includes it.
+  /// What this sheet applied in runs before the current one (a trial, Roll Pro unlocked for the rest, or a retry); every
+  /// later report includes it.
   @ObservationIgnored private var earlier = CommitReport()
   @ObservationIgnored private var squishSeen: [String] = []
 
   init(app: AppModel, swipefileIds: [String], keep4K: Bool = false, allowNetwork: Bool = false) {
     self.app = app
     self.swipefileIds = swipefileIds
+    picks = nil
+    copies = []
+    stays = nil
     self.keep4K = keep4K
     self.allowNetwork = allowNetwork
+  }
+
+  /// Deletes picks made on a screen that holds them itself.
+  init(app: AppModel, request: DeleteRequest) {
+    self.app = app
+    swipefileIds = [PicksQueue.swipefileId]
+    picks = request.picks
+    copies = request.copies
+    stays = request.stays
+    keep4K = false
+    allowNetwork = false
   }
 
   var isPro: Bool { app.entitlements.isPro }
@@ -72,7 +103,7 @@ final class CommitModel {
   /// What the format probe measured, so an already compact video adds no savings here either.
   @ObservationIgnored private var plannedFacts: [String: VideoProbeFacts] = [:]
 
-  var canApply: Bool { phase == .ready && (!plan.isEmpty || !plan.stale.isEmpty) && !blockedByAccessOnly }
+  var canApply: Bool { (phase == .ready || phase == .tried) && (!plan.isEmpty || !plan.stale.isEmpty) && !blockedByAccessOnly }
 
   /// Only squishes are queued and they can't run without full access.
   private var blockedByAccessOnly: Bool {
@@ -80,38 +111,53 @@ final class CommitModel {
   }
 
   var applyTitle: String {
-    if !plan.deletes.isEmpty {
-      return "Delete \(plan.deletes.count.formatted()) \(plan.deletes.count == 1 ? "item" : "items")"
-    }
+    if !plan.deletes.isEmpty { return "Delete \(summary.things)" }
     if !plan.squishes.isEmpty, plan.albumMoves.isEmpty {
       return "Squish \(plan.squishes.count.formatted()) \(plan.squishes.count == 1 ? "item" : "items")"
     }
     return "Apply"
   }
 
+  /// Only deletes, and enough of them that trying a few first tells the user something. Not once a run deleted some.
+  var offersTrial: Bool {
+    phase == .ready && earlier.deleted.isEmpty && plan.deletes.count > Self.trialFrom && plan.squishes.isEmpty && plan.albumMoves.isEmpty
+  }
+
   func load() async {
     phase = .loading
     do {
-      let repositories = app.repositories
-      plannedFacts = try await repositories.videoProbeFacts()
-      let pro = app.entitlements.isPro
-      let remaining = pro ? Int.max : try await app.quota.remaining()
-      // Never delete every shot of a duplicate group (its keeper swiped away in another pile, say). The groups first:
-      // making them also takes copies off the queues whose set an edit broke up.
-      let groups = try await plansDeletes() ? await app.home.groupsForDelete() : []
-      var keeping = Set<String>()
-      for kind in [DuplicateGroup.Kind.duplicates, .similarShots] {
-        keeping.formUnion(try await repositories.queued(for: DuplicateReview.swipefileId(for: kind)).map(\.assetId))
+      if let picks, !picksQueued {
+        try await PicksQueue.replace(with: picks, repositories: app.repositories)
+        picksQueued = true
       }
-      let protected = DuplicateReview.protectedGroups(groups, queued: keeping)
-      let queue = try await CommitPlanner.load(swipefileIds: swipefileIds, repositories: repositories, isPro: pro,
-                                               quotaRemaining: remaining, protecting: protected)
-      plannedRecords = queue.records
-      plan = queue.plan
-      phase = .ready
+      try await replan()
+      // Back from the paywall after a trial: still the trial's screen.
+      phase = tried.isEmpty ? .ready : .tried
+    } catch where earlier != CommitReport() {
+      // Planned again after a run: that one still happened, so never "nothing was changed".
+      deletesNotApplied = tried.isEmpty ? 0 : plan.deletes.count
+      phase = .stopped(earlier, .failed("Roll couldn't check the rest again, so nothing more was changed."))
     } catch {
-      phase = .failed("Your queue couldn't load.")
+      phase = .failed(picks == nil ? "Your queue couldn't load." : "Your picks couldn't load. Nothing was changed.")
     }
+  }
+
+  private func replan() async throws {
+    let repositories = app.repositories
+    plannedFacts = try await repositories.videoProbeFacts()
+    let pro = app.entitlements.isPro
+    let remaining = pro ? Int.max : try await app.quota.remaining()
+    // Never delete every shot of a duplicate group (its keeper swiped away in another pile, say). The groups first, and
+    // fresh ones (also after a trial): an edit since the picks were made may have broken up a set.
+    let groups = try await plansDeletes() ? await app.home.groupsForDelete() : []
+    var leaving = Set<String>()
+    for id in swipefileIds { leaving.formUnion(try await repositories.queued(for: id).filter { $0.verdict == .action }.map(\.assetId)) }
+    let protected = DuplicateReview.protectedGroups(groups, queued: leaving)
+    let queue = try await CommitPlanner.load(swipefileIds: swipefileIds, repositories: repositories, isPro: pro,
+                                             quotaRemaining: remaining, protecting: protected, copies: copies)
+    plannedRecords = queue.records
+    plan = queue.plan
+    summary = DeleteSummary(plan: plan, records: queue.records)
   }
 
   /// Whether these piles have a delete waiting (an album or a squish needs no duplicate groups).
@@ -122,7 +168,23 @@ final class CommitModel {
     return false
   }
 
-  /// The paywall closed. Before a run, plan again: Roll Pro may cover it all now.
+  /// "Try with 10 first": deletes the first 10 (iOS asks as always), then waits.
+  func tryFirst() async {
+    guard offersTrial else { return }
+    phase = .applying
+    let committer = app.makeCommitter()
+    self.committer = committer
+    let trial = plan.trial(Self.trialCount)
+    await run(deletes: plan.deletes.count, isTrial: true) { progress in try await committer.apply(trial, progress: progress) }
+  }
+
+  /// "Stop here" after the trial. The rest stays by choice, so nothing reads as held back by the free limit.
+  func stopHere() {
+    guard phase == .tried else { return }
+    phase = .done(earlier)
+  }
+
+  /// The paywall closed. Before a run (or between a trial and the rest), plan again: Roll Pro may cover it all now.
   func paywallClosed() async {
     switch phase {
     case .done, .cancelled, .stopped: await continueWithPro()
@@ -136,9 +198,12 @@ final class CommitModel {
     switch phase {
     case .done(let report), .cancelled(let report), .stopped(let report, _):
       guard isPro, heldBack > 0, !report.hasUnsettledCopies else { return }
+      let waiting = heldBack
       heldBack = 0
+      tried = []  // that question was answered: this is a new plan, not the trial's rest
       earlier = report
       await load()
+      if case .stopped = phase, plan.squishes.isEmpty { deletesNotApplied = waiting }  // still the last run's plan
     default: break
     }
   }
@@ -155,13 +220,14 @@ final class CommitModel {
   var report: CommitReport? {
     switch phase {
     case .done(let r), .cancelled(let r), .stopped(let r, _): r
-    // Planned again after an unlock, and closed or failed there: the first run still happened.
-    case .loading, .ready, .applying, .failed: earlier == CommitReport() ? nil : earlier
+    // Between runs (a trial, an unlock), and closed or failed there: what ran before still happened.
+    case .loading, .ready, .applying, .tried, .failed: earlier == CommitReport() ? nil : earlier
     }
   }
 
   /// Whether the queue survives closing the sheet. The Squish screen empties `__squish__` when its sheet closes.
-  var keepsQueue: Bool { swipefileIds != [SquishQueue.swipefileId] }
+  /// Picks stay ticked on their own screen instead.
+  var keepsQueue: Bool { swipefileIds != [SquishQueue.swipefileId] && picks == nil }
 
   /// Planned deletes that didn't happen because the run stopped.
   private(set) var deletesNotApplied = 0
@@ -206,8 +272,9 @@ final class CommitModel {
     await continueWithPro()
   }
 
-  /// `deletes`: how many this run was asked for.
-  private func run(deletes: Int, _ body: (@escaping @Sendable (CommitProgress) -> Void) async throws -> CommitOutcome) async {
+  /// `deletes`: how many deletes were asked for. A trial makes only the first of them, then plans the rest again.
+  private func run(deletes: Int, isTrial: Bool = false,
+                   _ body: (@escaping @Sendable (CommitProgress) -> Void) async throws -> CommitOutcome) async {
     squishSeen = []
     deletesNotApplied = 0
     let progress: @Sendable (CommitProgress) -> Void = { [weak self] update in
@@ -215,10 +282,14 @@ final class CommitModel {
     }
     do {
       let outcome = try await body(progress)
-      heldBack = await stillHeldBack()
       switch outcome {
-      case .applied(let report): phase = .done(earlier.followed(by: report))
-      case .cancelled(let report): phase = .cancelled(earlier.followed(by: report))
+      case .applied(let report) where isTrial: await finishTrial(report)
+      case .applied(let report):
+        heldBack = await stillHeldBack()
+        phase = .done(earlier.followed(by: report))
+      case .cancelled(let report):
+        heldBack = await stillHeldBack()
+        phase = .cancelled(earlier.followed(by: report))
       }
     } catch let failure as CommitFailure {
       heldBack = await stillHeldBack()
@@ -239,6 +310,26 @@ final class CommitModel {
     return min(plan.blockedByQuota, waiting ?? plan.blockedByQuota)
   }
 
+  /// The trial's 10 went. Planned again before anything shows, so the screen goes straight to "delete the other N".
+  private func finishTrial(_ report: CommitReport) async {
+    earlier = earlier.followed(by: report)
+    do {
+      try await replan()
+      if plan.deletes.isEmpty {
+        heldBack = await stillHeldBack()
+        phase = .done(earlier)
+      } else {
+        tried = report.deleted
+        phase = .tried
+      }
+    } catch {
+      plan.deletes.removeAll(where: Set(report.deleted).contains)
+      heldBack = await stillHeldBack()
+      deletesNotApplied = plan.deletes.count
+      phase = .stopped(earlier, .failed("Roll couldn't check the rest again, so nothing more was deleted."))
+    }
+  }
+
   /// Why a run stopped, in the squish refusal's terms (needs Full Access, not enough space, ...). Failures that aren't
   /// squish-specific read as Photos refusing the change.
   static func reason(for error: any Error) -> SquishRefusal {
@@ -251,6 +342,10 @@ final class CommitModel {
   /// The sheet closed. Squish copies that are still waiting (a declined or failed prompt, a skipped original) move to
   /// Home's recovery banner, which re-reads them from the journal.
   func closed() {
+    if picks != nil {
+      let repositories = app.repositories
+      Task { try? await PicksQueue.clear(repositories: repositories) }
+    }
     guard let report, !report.pendingSquishCopies.isEmpty || !report.squishSkipped.isEmpty
       || !report.squishUnregistered.isEmpty || !report.leftoverCopyIDs.isEmpty || !plan.squishes.isEmpty else { return }
     let app = app

@@ -15,9 +15,10 @@ extension CommitPlanner {
   ///
   /// `groups` can be older than the last edit, so they aren't taken at their word: a shot edited since it was analysed
   /// doesn't count as the one that stays (it may look like nothing else now), and a shot queued as a copy that is in no
-  /// group is held back.
+  /// group is held back. `copies`: the queued ones that are only copies though their queue isn't a duplicate one (picks
+  /// from Duplicates, Similar shots or Clean up).
   public static func load(swipefileIds: [String], repositories: Repositories, isPro: Bool, quotaRemaining: Int,
-                          protecting groups: [[String]]) async throws -> CommitQueue {
+                          protecting groups: [[String]], copies picked: Set<String> = []) async throws -> CommitQueue {
     var queued: [DecisionRecord] = []
     var swipefiles: [String: SwipefileRecord] = [:]
     for id in swipefileIds {
@@ -32,7 +33,9 @@ extension CommitPlanner {
     let staying = touched.map { $0.filter { byId[$0]?.signalsDone ?? false } }
     // Queued only as a copy of another shot, not swiped away for itself in one of these piles.
     let copies = Set(queued.filter { DuplicateQueues.ids.contains($0.swipefileId) }.map(\.assetId))
+      .union(picked.intersection(queuedIds))
       .subtracting(queued.filter { !DuplicateQueues.ids.contains($0.swipefileId) && $0.verdict == .action
+        && !($0.swipefileId == PicksQueue.swipefileId && picked.contains($0.assetId))
         && swipefiles[$0.swipefileId]?.action == .delete }.map(\.assetId))
     let alone = copies.subtracting(touched.joined()).sorted().map { [$0] }
     let plan = plan(queued: queued, records: byId, swipefiles: swipefiles, isPro: isPro, quotaRemaining: quotaRemaining,

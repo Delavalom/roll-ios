@@ -3,64 +3,32 @@ import Foundation
 /// The "Make album" grid: which of an answer's photos go into the album, and its name. Strong matches start selected;
 /// tapping toggles; the order of `ids` is the order photos are added in.
 public struct AlbumSelection: Sendable, Equatable {
-  public private(set) var ids: [String]
-  public private(set) var selected: Set<String>
+  private var grid: GridSelection
   public var name: String
 
   /// - Parameters:
   ///   - ids: every photo the grid shows, in order (duplicates dropped).
   ///   - preselected: those that start selected (the strong matches); others in it are ignored.
   public init(ids: [String], preselected: some Sequence<String>, name: String) {
-    var seen = Set<String>()
-    self.ids = ids.filter { seen.insert($0).inserted }
-    selected = Set(preselected).intersection(seen)
+    grid = GridSelection(ids: ids, preselected: preselected)
     self.name = name
   }
 
-  public var count: Int { selected.count }
-  public var allSelected: Bool { !ids.isEmpty && selected.count == ids.count }
-  public func isSelected(_ id: String) -> Bool { selected.contains(id) }
-
-  public mutating func toggle(_ id: String) {
-    guard ids.contains(id) else { return }
-    if selected.remove(id) == nil { selected.insert(id) }
-  }
-
-  /// A drag across the grid, as in Photos: the first photo flips, and every photo between it and the finger (in grid
-  /// order) takes that new state; photos the drag leaves again go back to how they were before it.
-  private struct Drag: Sendable, Equatable {
-    let anchor: Int
-    let selecting: Bool
-    let before: Set<String>
-  }
-
-  private var drag: Drag?
-
-  /// Starts a drag on the photo at `index` (clamped to the grid) and flips it.
-  public mutating func beginDrag(at index: Int) {
-    guard !ids.isEmpty else { return }
-    let anchor = clamped(index)
-    drag = Drag(anchor: anchor, selecting: !selected.contains(ids[anchor]), before: selected)
-    continueDrag(to: anchor)
-  }
-
-  /// The finger is over the photo at `index` (clamped to the grid).
-  public mutating func continueDrag(to index: Int) {
-    guard let drag else { return }
-    let end = clamped(index)
-    let range = ids[min(drag.anchor, end)...max(drag.anchor, end)]
-    selected = drag.selecting ? drag.before.union(range) : drag.before.subtracting(range)
-  }
-
-  public mutating func endDrag() { drag = nil }
-
-  private func clamped(_ index: Int) -> Int { min(max(index, 0), ids.count - 1) }
-
-  public mutating func selectAll() { selected = Set(ids) }
-  public mutating func deselectAll() { selected = [] }
+  public var ids: [String] { grid.ids }
+  public var selected: Set<String> { grid.selected }
+  public var count: Int { grid.count }
+  public var allSelected: Bool { grid.allSelected }
+  public func isSelected(_ id: String) -> Bool { grid.contains(id) }
+  public mutating func toggle(_ id: String) { grid.toggle(id) }
+  /// A drag across the grid (`GridSelection`).
+  public mutating func beginDrag(at index: Int) { grid.beginDrag(at: index) }
+  public mutating func continueDrag(to index: Int) { grid.continueDrag(to: index) }
+  public mutating func endDrag() { grid.endDrag() }
+  public mutating func selectAll() { grid.selectAll() }
+  public mutating func deselectAll() { grid.deselectAll() }
 
   /// The selection in the grid's order: what Create adds.
-  public var orderedSelection: [String] { ids.filter(selected.contains) }
+  public var orderedSelection: [String] { grid.ordered }
 
   public var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
   public var canCreate: Bool { count > 0 && !trimmedName.isEmpty }

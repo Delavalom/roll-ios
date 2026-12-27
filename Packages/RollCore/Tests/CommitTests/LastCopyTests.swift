@@ -78,6 +78,19 @@ struct LastCopyTests {
     #expect(try await live(set) == ["b"])
   }
 
+  @Test func tryingAFewFirstTakesTheLastShotOffToo() async throws {
+    let set = ["a", "b"]
+    try await repo.upsertAssets(set.map { CF.asset($0) })
+    try await queue(["a"], in: "screenshots")
+    try await PicksQueue.replace(with: ["b"], repositories: repo)
+    let plan = try await CommitPlanner.load(swipefileIds: [PicksQueue.swipefileId], repositories: repo, isPro: true,
+                                            quotaRemaining: .max, protecting: [set]).plan
+    _ = try await PhotoKitCommitter(library: FakeLibrary(), database: database, pro: FixedPro(value: true), squish: nil)
+      .apply(plan.trial(10))
+    #expect(try await live(set) == ["a"])
+    #expect(try await repo.queued(for: "screenshots").isEmpty)
+  }
+
   @Test func decliningTheIOSPromptTakesNothingOff() async throws {
     let set = ["a", "b"]
     try await repo.upsertAssets(set.map { CF.asset($0) })

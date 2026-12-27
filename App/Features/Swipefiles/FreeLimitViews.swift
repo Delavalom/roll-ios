@@ -47,7 +47,7 @@ struct FreeLimitNotice: View {
   }
 }
 
-/// The same line above the button of a screen that marks photos some other way (Duplicates, Squish): how many free
+/// The same line above the button of a screen that marks photos some other way (`PickBar`, Squish): how many free
 /// cleanups are left, or the notice once `picked` uses them up.
 struct FreeLimitLine: View {
   /// Photos marked on this screen, and the queue they go to.
@@ -90,8 +90,10 @@ struct FreeLimitLine: View {
 /// Pro just unlocked it only shows while squished copies have to be settled first.
 struct HeldBackNotice: View {
   let count: Int
-  /// The Squish screen's queue is emptied when its sheet closes, so nothing stays queued there.
+  /// The Squish and pick screens' queues are emptied when the sheet closes, so nothing stays queued there.
   let staysQueued: Bool
+  /// What didn't happen to them when nothing stays queued: "squished", "deleted".
+  let wouldBe: String
   let isPro: Bool
   let unlock: () -> Void
 
@@ -107,7 +109,7 @@ struct HeldBackNotice: View {
         RollNotice(symbol: "lock.fill", title: "\(count.formatted()) more \(one ? "needs" : "need") Roll Pro",
                    message: "\(one ? "It's" : "They're") past your \(FreeQuota.limit) free cleanups"
                      + (staysQueued ? ", and \(one ? "stays" : "stay") queued until you unlock it."
-                       : ", so \(one ? "it wasn't" : "they weren't") squished."))
+                       : ", so \(one ? "it wasn't" : "they weren't") \(wouldBe)."))
           .contentShape(RoundedRectangle(cornerRadius: Roll.Radius.card, style: .continuous))
       }
       .buttonStyle(PressScale())

@@ -65,3 +65,53 @@ struct EditedDuplicatePlanTests {
     #expect(try await Self.deletes(repo, after).isEmpty)
   }
 }
+
+/// The same promise for the picks the Duplicates screen holds itself (`SetPicks` → `PicksQueue`), with the groups the last
+/// check makes (`HomeModel.groupsForDelete`).
+struct EditedPickPlanTests {
+  typealias Plan = EditedDuplicatePlanTests
+
+  @Test(arguments: [["a"], ["b"], ["c"], ["a", "b"]]) func editedAfterTheyWereMarked(edited: [String]) async throws {
+    let repo = Repositories(try AppDatabase.inMemory()), home = HomeScan(repositories: repo)
+    try await repo.upsertAssets([Plan.shot("a", at: 1_000), Plan.shot("b", at: 1_001), Plan.shot("c", at: 1_002)])
+    let records = Dictionary(uniqueKeysWithValues: try await repo.liveAssetsSlim().map { ($0.id, $0) })
+    let picks = SetPicks(groups: try await home.scan().groups, records: records), marked = picks.marked()
+    #expect(marked.count == 2)
+
+    func deletes() async throws -> Set<String> {
+      try await PicksQueue.replace(with: marked, repositories: repo)
+      let groups = try await home.scan(strict: true).groups
+      return Set(try await CommitPlanner.load(
+        swipefileIds: [PicksQueue.swipefileId], repositories: repo, isPro: true, quotaRemaining: .max,
+        protecting: DuplicateReview.protectedGroups(groups, queued: Set(marked)), copies: Set(marked)).plan.deletes)
+    }
+
+    #expect(try await deletes() == Set(marked), "nothing edited: every copy goes")
+    // An edited shot is a copy of nothing, and one of the others always stays.
+    let same = Set(["a", "b", "c"]).subtracting(edited)
+    try await repo.resetForContentChange(ids: edited)
+    for step in ["edited", "analysed"] {
+      let going = try await deletes()
+      #expect(going.isDisjoint(with: edited), "\(step)")
+      #expect(!same.isSubset(of: going), "\(step): one stays")
+      for (i, id) in edited.enumerated() {
+        try await repo.commitSignals([SignalFields(
+          id: id, signalsDone: true, phash: i == 0 ? ~Plan.hash : 0x0F0F_0F0F_3333_5555,
+          featurePrint: FeaturePrints.encode(values: i == 0 ? [0, 0, 1] : [0, 1, 0]), source: .full, previewSide: 300)])
+      }
+    }
+  }
+
+  /// Picked in a grid, not as a copy: the user chose that photo, whatever set it's in.
+  @Test func aPhotoPickedForItselfNeedsNoSet() async throws {
+    let repo = Repositories(try AppDatabase.inMemory())
+    try await repo.upsertAssets([Plan.shot("a", at: 1_000)])
+    try await PicksQueue.replace(with: ["a"], repositories: repo)
+    func deletes(copies: Set<String>) async throws -> [String] {
+      try await CommitPlanner.load(swipefileIds: [PicksQueue.swipefileId], repositories: repo, isPro: true,
+                                   quotaRemaining: .max, protecting: [], copies: copies).plan.deletes
+    }
+    #expect(try await deletes(copies: []) == ["a"])
+    #expect(try await deletes(copies: ["a"]).isEmpty)
+  }
+}

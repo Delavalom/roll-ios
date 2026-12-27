@@ -14,6 +14,10 @@ a feed or a backup service.
 - **Ask before anything changes.** Swipes only queue a decision, and Undo takes the last one back. Nothing
   happens to the library until Review & apply. iOS then shows its own delete confirmation, and if you tap Don't
   Allow, nothing is deleted. [SwipeReviewView, CommitSheet, ReplaceFlow]
+- **Mark for you only where it's safe, and say so.** Duplicates opens with every extra copy marked, and Clean up with
+  duplicates and screenshots over a year old ticked, never a favorite. Everywhere else nothing is picked until you
+  pick it. Marks are only marks: the last check says how many, what stays and how iOS asks, and you can delete 10
+  first and look before the rest. [SetPicks, CleanUpKind, PickGridModel, CommitSheet]
 - **Keep deletes recoverable.** Deleted items go to Recently Deleted for 30 days, and the app says so. Space is
   freed only once that is emptied. [CommitSheet, ReplaceFlow.swift]
 - **Forget deleted photos.** 30 days after a photo leaves the library, the next full sync clears everything Roll stored

@@ -53,6 +53,23 @@ struct KeptPhotosTests {
     #expect(s.freeableOnDevice == 1_000)
   }
 
+  /// Clean up ticks old screenshots by itself: never one the user chose to keep going month by month or on On this day.
+  @Test(arguments: [SystemSwipefile.monthsId, SystemSwipefile.onThisDayId])
+  func cleanUpNeverMarksAPhotoKeptByDate(pile: String) async throws {
+    let repo = Repositories(try AppDatabase.inMemory())
+    let day = 86_400.0, old = Date(timeIntervalSince1970: 800 * day)
+    try await repo.upsertAssets(["kept", "queued", "other"].map {
+      Make.asset($0, created: day, subtypes: Preset.screenshotSubtype, bytes: 1_000, blur: 5)
+    })
+    try await repo.save(SwipefileRecord(id: pile, name: "", kind: .custom, prompts: [], action: .delete, created: 0))
+    try await repo.record(DecisionRecord(swipefileId: pile, assetId: "kept", verdict: .keep, decidedAt: 1))
+    try await repo.record(DecisionRecord(swipefileId: pile, assetId: "queued", verdict: .action, decidedAt: 1))
+    let all = try await repo.liveAssetsSlim(), kept = try await KeptPhotos.loadForMarking(repo)
+    #expect(CleanUpKind.oldScreenshots(all, kept: kept, now: old).map(\.id) == ["other", "queued"])
+    #expect(CleanUpKind.veryBlurry(all, kept: kept).map(\.id) == ["other", "queued"])
+    #expect(try await CleanupScanner(repositories: repo).scan()[.screenshots].count == 3, "Home still counts it")
+  }
+
   @Test func duplicatesIgnoreKeeps() async throws {
     let repo = Repositories(try AppDatabase.inMemory())
     try await repo.upsertAssets(["a", "b"].map {

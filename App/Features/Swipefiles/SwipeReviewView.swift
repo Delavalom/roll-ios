@@ -65,6 +65,7 @@ private struct SwipeStack: View {
   /// The first time a pile opens without its own swipe line (an Ask answer's subtitle replaces it): what the swipes do
   /// (`SwipeHint`). Piles opened from Home or Swipefiles already say it under the title.
   @State private var showsHint = false
+  @State private var pickingFromGrid = false
   @State private var showingPaywall = false
 
   var body: some View {
@@ -85,6 +86,18 @@ private struct SwipeStack: View {
           .frame(maxHeight: .infinity)
       case .ready:
         stack
+        if model.comparesShots {
+          // Its line is always there, so the card doesn't move when the note changes.
+          Text(model.sharperNote ?? " ")
+            .font(Roll.Typeface.subhead)
+            .foregroundStyle(.rollInk2)
+            .frame(maxWidth: .infinity)
+            .padding(.top, Roll.Space.s)
+            .contentTransition(.opacity)
+            .animation(Roll.Motion.quick, value: model.sharperNote)
+            .accessibilityHidden(model.sharperNote == nil)
+            .accessibilityIdentifier("swipe.sharper")
+        }
         freeLimit
       }
       queuedLine
@@ -99,6 +112,13 @@ private struct SwipeStack: View {
       ToolbarItem(placement: .principal) { Text("") }
       ToolbarItem(placement: .topBarLeading) {
         Button("Back", systemImage: "chevron.left") { dismiss() }.buttonStyle(.rollCircle)
+      }
+      if model.offersGrid {
+        ToolbarItem(placement: .topBarTrailing) {
+          Button("Pick from a grid", systemImage: "square.grid.3x3") { pickingFromGrid = true }
+            .buttonStyle(.rollCircle)
+            .accessibilityIdentifier("swipe.grid")
+        }
       }
       ToolbarItem(placement: .topBarTrailing) {
         Button("Undo", systemImage: "arrow.uturn.backward") { Task { await model.undo() } }
@@ -121,9 +141,16 @@ private struct SwipeStack: View {
     .onChange(of: app.modelState) { _, state in
       if state == .ready, model.state == .needsModel { Task { await model.load() } }
     }
+    // A pile opened while photos are still being read fills up as they are.
+    .onChange(of: app.libraryRevision) { Task { await model.libraryChanged() } }
     .onChange(of: model.state) { _, state in
+      // Photos read while the first cards loaded.
+      if state == .ready, model.cards.isEmpty { Task { await model.libraryChanged() } }
       guard state == .ready, !dealt else { return }
       if reduceMotion { dealt = true } else { withAnimation(Roll.Motion.spring) { dealt = true } }
+    }
+    .navigationDestination(isPresented: $pickingFromGrid) {
+      PickGridView(source: .pile(model.swipefile), deleted: { _ in Task { await model.committed() } })
     }
     .sheet(isPresented: $committing, onDismiss: { Task { await model.committed() } }) {
       CommitSheet(app: app, swipefileIds: [model.swipefile.id], onClose: onApplied)
@@ -206,7 +233,17 @@ private struct SwipeStack: View {
   // MARK: Deck
 
   @ViewBuilder private var stack: some View {
-    if model.cards.isEmpty {
+    if model.cards.isEmpty, model.fillsAsRead, app.isReadingLibrary {
+      VStack(spacing: Roll.Space.m) {
+        ProgressView()
+        Text("Still reading your photos").rollTitle()
+        Text("They show up here as Roll reads them on this iPhone.")
+          .font(Roll.Typeface.callout)
+          .foregroundStyle(.rollInk2)
+          .multilineTextAlignment(.center)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+    } else if model.cards.isEmpty {
       VStack(spacing: Roll.Space.m) {
         DoneRing(size: 56)
         Text(emptyTitle).rollTitle().multilineTextAlignment(.center)

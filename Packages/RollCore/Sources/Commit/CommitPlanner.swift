@@ -60,6 +60,15 @@ public struct CommitPlan: Sendable, Equatable {
     Set(deletes).union(squishes.map(\.assetID)).union(albumMoves.values.joined()).count
   }
 
+  /// The first `count` deletes on their own: "Try with 10 first". Everything else waits for the full plan.
+  public func trial(_ count: Int) -> CommitPlan {
+    var plan = CommitPlan()
+    plan.deletes = Array(deletes.prefix(count))
+    for id in plan.deletes { plan.settles[.delete(id)] = settles[.delete(id)] }
+    plan.sets = sets
+    return plan
+  }
+
   /// Nothing to apply (stale decisions may still need settling).
   public var isEmpty: Bool { deletes.isEmpty && albumMoves.isEmpty && squishes.isEmpty }
 }

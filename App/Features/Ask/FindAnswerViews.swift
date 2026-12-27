@@ -119,7 +119,7 @@ private struct SectionBlock<Grid: View>: View {
       if !picking {
         HStack(spacing: Roll.Space.xs) {
           Button("Make album", systemImage: "rectangle.stack.badge.plus", action: makeAlbum)
-            .buttonStyle(.rollPrimary)
+            .buttonStyle(.rollSecondary)
             .accessibilityIdentifier("section.makeAlbum")
           if Features.memoryVideos {
             Button("Make a video", systemImage: "film", action: makeVideo).buttonStyle(.rollSecondary)

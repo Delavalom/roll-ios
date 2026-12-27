@@ -63,7 +63,9 @@ final class MonthsFlowTests: XCTestCase {
     XCTAssertTrue(review.waitForExistence(timeout: 10), "no way to apply what's queued")
     XCTAssertTrue(review.label.contains("1 item"), review.label)
     review.tap()
-    XCTAssertTrue(app.buttons["Delete 1 item"].waitForExistence(timeout: 15), "the review sheet didn't open")
+    let apply = app.buttons["commit.apply"]
+    XCTAssertTrue(apply.waitForExistence(timeout: 15), "the review sheet didn't open")
+    XCTAssertTrue(apply.label.hasPrefix("Delete 1 photo"), apply.label)
     app.buttons["Cancel"].tap()
   }
 

@@ -24,6 +24,19 @@ The reference is the Ask Roll prototype, `docs/design/ask-roll/prototype.html`.
    280 pt, 40 / 80 ms follow, a slight counter-lean), and the busy mark is a pure function of one clock
    (`RollMarkLoader`: ring 200°/s, dot 1.00 ↔ 0.85 once per turn, no seam).
 
+## Picking what to delete
+
+Every bulk delete has the same three steps, so trust is learned once: what's marked, the last check, iOS's own prompt.
+
+- **What stays is green, what goes is ember.** A kept shot carries a green ring and "Stays"; a marked photo dims under an
+  ember tick. Album grids stay blue and dim what's left out.
+- **Say the promise first.** One `TrustLine` at the top says what the screen will never do ("Every set keeps one photo",
+  "Only what you mark gets deleted"). It has to be true in the planner, not only on the screen.
+- **One bar.** `PickBar` always says how many and about how much, or "Nothing picked yet". It's ink: ember appears on
+  the last check, where the delete really starts.
+- **Look before you leap.** Hold a photo to see it whole. "Look inside" opens a day or a kind before it's picked. Over 20
+  photos, the last check offers "Try with 10 first".
+
 ## The cleared pile
 
 Ember has one signature moment. When Review & apply has deleted or squished something, a `DitherWave` rises from the
@@ -85,4 +98,9 @@ screen it would be decoration.
 | `DoneRing` | the closing ring after applying |
 | `DitherWave` | the cleared pile: ember pixels on the done screen, once |
 | `ThumbFan` | suggestion cards |
+| `TrustLine` | the promise above anything that marks photos |
+| `PickBar` / `BottomBar` | the one action at the bottom of a pick screen |
+| `PickRow` | a day or a kind to pick whole, with "Look inside" |
+| `DeleteTick` | marked to go: on photos and rows |
+| `PhotoStrip` | the first photos of a delete, on the last check |
 | `RollAppearance.apply()` | nav and tab bars, switches, and alerts in brand (called at launch) |

@@ -74,6 +74,32 @@ extension Repositories {
     try await database.writer.write { db in try decision.save(db) }
   }
 
+  /// Makes a swipefile's queue exactly `assetIds`, in that order, in one transaction: other waiting decisions go, `.keep`
+  /// ones stay unless their asset is queued now. A thousand picks are one write.
+  public func replaceQueue(swipefileId: String, with assetIds: [String], at now: Double) async throws {
+    try await database.writer.write { db in
+      try DecisionRecord
+        .filter(Column("swipefileId") == swipefileId && Column("applied") == false
+          && Column("verdict") != Verdict.keep.rawValue)
+        .deleteAll(db)
+      for (offset, id) in assetIds.enumerated() {
+        try DecisionRecord(swipefileId: swipefileId, assetId: id, verdict: .action,
+                           decidedAt: now + Double(offset) / 1_000_000).save(db)
+      }
+    }
+  }
+
+  /// Among `assetIds`, exactly `kept` have a waiting `.keep` decision in the swipefile afterwards.
+  public func setKept(_ kept: Set<String>, among assetIds: [String], swipefileId: String, at now: Double) async throws {
+    try await database.writer.write { db in
+      for id in assetIds {
+        _ = try Self.deleteUnapplied(db, swipefileId, id)
+        guard kept.contains(id) else { continue }
+        try DecisionRecord(swipefileId: swipefileId, assetId: id, verdict: .keep, decidedAt: now).save(db)
+      }
+    }
+  }
+
   /// Takes back a decision that hasn't been applied yet. Applied decisions are history (the change happened), so they
   /// stay.
   public func undo(swipefileId: String, assetId: String) async throws {

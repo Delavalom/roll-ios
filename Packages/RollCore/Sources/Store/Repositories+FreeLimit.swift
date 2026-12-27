@@ -3,7 +3,8 @@ import GRDB
 /// Hidden queues that live only while their screen's review sheet is open.
 public enum SheetQueues {
   public static let squishId = "__squish__"
-  public static let ids = [squishId]
+  public static let picksId = "__picks__"
+  public static let ids = [squishId, picksId]
 }
 
 extension Repositories {

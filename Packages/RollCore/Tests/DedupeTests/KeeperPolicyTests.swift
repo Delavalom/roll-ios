@@ -9,6 +9,26 @@ private func rec(_ id: String, created: Double = 0, fav: Bool = false, aesthetic
               isFavorite: fav, aesthetic: aesthetic)
 }
 
+struct KeeperReasonTests {
+  private func reason(_ group: [AssetRecord]) -> KeeperPolicy.Reason? {
+    let id = KeeperPolicy.keeper(group)
+    return KeeperPolicy.reason(keeper: group.first { $0.id == id }!, in: group)
+  }
+
+  @Test func namesTheRuleThatDecided() {
+    #expect(reason([rec("a", fav: true), rec("b", aesthetic: 1)]) == .favorite)
+    #expect(reason([rec("a", aesthetic: 0.9), rec("b", aesthetic: 0.1, w: 900)]) == .bestLooking)
+    #expect(reason([rec("a", w: 900), rec("b")]) == .largest)
+    #expect(reason([rec("a", created: 5), rec("b", created: 1)]) == .newest)
+  }
+
+  @Test func saysNothingWhenNothingToldThemApart() {
+    #expect(reason([rec("a"), rec("b")]) == nil)
+    #expect(reason([rec("a", aesthetic: 0.1), rec("b")]) == nil, "b was never scored: 'best-looking' would be a guess")
+    #expect(reason([rec("a", fav: true), rec("b", fav: true)]) == nil)
+  }
+}
+
 struct KeeperPolicyTests {
   @Test func favoriteBeatsEverything() {
     let group = [rec("best", fav: false, aesthetic: 0.99, w: 9000, h: 9000), rec("fav", fav: true, aesthetic: -1, w: 1, h: 1)]

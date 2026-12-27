@@ -17,16 +17,14 @@ final class FreeLimitFlowTests: XCTestCase {
     let card = app.buttons["home.card.screenshots"]
     XCTAssertTrue(card.waitForExistence(timeout: 60))
     waitUntil(timeout: 60) { card.label.contains(/\d+ screenshots/) }
-    card.tap()
-    // A pile opened while photos are still being read is empty: back, and open it again.
-    for _ in 0..<12 where app.staticTexts["All caught up"].waitForExistence(timeout: 4) {
-      app.buttons["Back"].tap()
-      sleep(5)
-      card.tap()
-    }
+    // Home's card opens the pick grid (PickLimitFlowTests); the pile to swipe through is under Swipefiles.
+    app.tabBars.buttons["Swipefiles"].tap()
+    let pile = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Screenshots'")).firstMatch
+    XCTAssertTrue(pile.waitForExistence(timeout: 15))
+    pile.tap()
 
     let left = app.staticTexts["swipe.freeLeft"], notice = app.buttons["swipe.freeLimit"]
-    XCTAssertTrue(left.waitForExistence(timeout: 30), "the pile doesn't say how many are free")
+    XCTAssertTrue(left.waitForExistence(timeout: 120), "the pile doesn't say how many are free")
     XCTAssertEqual(left.label, "3 free cleanups left")
     shot("limit-1-start")
     swipeAway(app, upTo: 2)
@@ -86,12 +84,12 @@ final class FreeLimitFlowTests: XCTestCase {
 
   @MainActor
   private func delete(_ count: Int, in app: XCUIApplication) throws {
-    let apply = app.buttons["Delete \(count) items"]
+    let apply = app.buttons.matching(NSPredicate(format: "identifier == 'commit.apply' AND label BEGINSWITH 'Delete \(count) photos'")).firstMatch
     XCTAssertTrue(apply.waitForExistence(timeout: 20), "the review doesn't offer \(count)")
     waitUntil(timeout: 10) { apply.isEnabled }
     apply.tap()
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    let deadline = Date().addingTimeInterval(30)
+    let deadline = Date().addingTimeInterval(90)  // just after seeding, the simulator's Photos can take a while to ask
     while Date() < deadline {
       for alert in [springboard.alerts.firstMatch, app.alerts.firstMatch] where alert.exists {
         if alert.buttons["Delete"].exists { return alert.buttons["Delete"].tap() }

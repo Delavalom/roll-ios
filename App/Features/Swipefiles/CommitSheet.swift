@@ -25,6 +25,12 @@ struct CommitSheet: View {
     self.onClose = onClose
   }
 
+  /// The last check for picks made on another screen (`lastCheck(_:app:deleted:)`).
+  init(app: AppModel, request: DeleteRequest, onClose: ((CommitReport?) -> Void)? = nil) {
+    _model = State(initialValue: CommitModel(app: app, request: request))
+    self.onClose = onClose
+  }
+
   init(model: CommitModel) {
     _model = State(initialValue: model)
   }
@@ -55,7 +61,7 @@ struct CommitSheet: View {
       }
       .safeAreaInset(edge: .bottom) { footer }
       .task { await model.load() }
-      .task(id: isFinished) { await askForRating() }
+      .task(id: isFinished && model.phase != .tried) { await askForRating() }
       .onChange(of: model.phase) { _, phase in
         switch phase {
         case .cancelled, .stopped, .failed: hadTrouble = true
@@ -74,11 +80,20 @@ struct CommitSheet: View {
     .interactiveDismissDisabled(model.phase == .applying)
   }
 
-  private var title: String { model.plan.squishes.isEmpty || !model.plan.deletes.isEmpty ? "Review & apply" : "Squish" }
+  private var title: String {
+    switch model.phase {
+    case .tried: return "First \(model.tried.count) done"
+    case .done: return "All done"
+    case .cancelled, .stopped: return "Stopped"
+    default: break
+    }
+    if model.picks != nil || !model.plan.deletes.isEmpty { return "Last check" }
+    return model.plan.squishes.isEmpty ? "Review & apply" : "Squish"
+  }
 
   private var isFinished: Bool {
     switch model.phase {
-    case .done, .cancelled, .stopped: true
+    case .done, .cancelled, .stopped, .tried: true
     default: false
     }
   }
@@ -119,6 +134,9 @@ struct CommitSheet: View {
       Text(text).font(Roll.Typeface.callout).foregroundStyle(.rollInk2).padding(.top, Roll.Space.s)
     case .ready, .applying:
       planRows
+    case .tried:
+      TriedRows(ids: model.tried, remaining: model.plan.deletes.count)
+      QuotaRow(blocked: model.plan.blockedByQuota, keepsQueue: model.keepsQueue, squishes: model.picks == nil) { showingPaywall = true }
     case .done(let report):
       reportRows(report)
     case .cancelled(let report):
@@ -132,23 +150,15 @@ struct CommitSheet: View {
 
   @ViewBuilder private var planRows: some View {
     let plan = model.plan
-    if plan.isEmpty && plan.stale.isEmpty && plan.blockedByQuota == 0 {
-      RollEmptyState(title: "Nothing is queued yet", message: "Swipe left on what you want gone.")
+    if plan.isEmpty && plan.stale.isEmpty && plan.blockedByQuota == 0 && plan.keptLastCopies.isEmpty {
+      RollEmptyState(title: model.picks == nil ? "Nothing is queued yet" : "Nothing left to delete",
+                     message: model.picks == nil ? "Swipe left on what you want gone." : "Go back and mark what should go.")
         .padding(.top, Roll.Space.xxl)
     }
-    if !plan.deletes.isEmpty || !plan.keptLastCopies.isEmpty {
-      Block(footer: plan.deletes.isEmpty ? nil : "Deleted items stay in Recently Deleted for 30 days.") {
-        RollGroup {
-          if !plan.deletes.isEmpty {
-            RollRow(symbol: "trash", title: "Delete",
-                    trailing: "\(plan.deletes.count.formatted()) · \(ByteFormat.about(plan.estBytes))")
-          }
-          if !plan.keptLastCopies.isEmpty {
-            LineRow(symbol: "star.circle",
-                    text: "\(plan.keptLastCopies.count) \(plan.keptLastCopies.count == 1 ? "shot is" : "shots are") kept so a set of duplicates isn't deleted entirely.")
-          }
-        }
-      }
+    if !plan.deletes.isEmpty {
+      DeleteCheck(ids: plan.deletes, summary: model.summary, stays: model.stays, keptLastCopies: plan.keptLastCopies.count)
+    } else if !plan.keptLastCopies.isEmpty {
+      RollGroup { KeptLastCopiesRow(count: plan.keptLastCopies.count) }
     }
     if !plan.albumMoves.isEmpty {
       Block(label: "Add to albums") {
@@ -160,18 +170,7 @@ struct CommitSheet: View {
       }
     }
     if !plan.squishes.isEmpty { squishRows }
-    if plan.blockedByQuota > 0 {
-      Button {
-        showingPaywall = true
-      } label: {
-        RollNotice(symbol: "lock.fill",
-                   title: "\(plan.blockedByQuota.formatted()) more \(plan.blockedByQuota == 1 ? "item needs" : "items need") Roll Pro",
-                   message: "The first 50 cleanups are free. Unlock Pro to apply the rest; they stay queued until then.")
-          .contentShape(RoundedRectangle(cornerRadius: Roll.Radius.card, style: .continuous))
-      }
-      .buttonStyle(PressScale())
-      .accessibilityElement(children: .combine)
-    }
+    QuotaRow(blocked: model.plan.blockedByQuota, keepsQueue: model.keepsQueue, squishes: model.picks == nil) { showingPaywall = true }
   }
 
   @ViewBuilder private var squishRows: some View {
@@ -233,7 +232,7 @@ struct CommitSheet: View {
         }
       }
     }
-    refusalRows(CommitModel.refusals(in: report))
+    RefusalRows(refusals: CommitModel.refusals(in: report))
     skippedRows(report)
     leftoverRows(report)
   }
@@ -260,7 +259,8 @@ struct CommitSheet: View {
 
   @ViewBuilder private var heldBackRow: some View {
     if model.heldBack > 0 {
-      HeldBackNotice(count: model.heldBack, staysQueued: model.keepsQueue, isPro: model.isPro) { showingPaywall = true }
+      HeldBackNotice(count: model.heldBack, staysQueued: model.keepsQueue, wouldBe: model.picks == nil ? "squished" : "deleted",
+                     isPro: model.isPro) { showingPaywall = true }
     }
   }
 
@@ -284,8 +284,9 @@ struct CommitSheet: View {
 
   @ViewBuilder private func cancelledRows(_ report: CommitReport) -> some View {
     Outcome(symbol: "arrow.uturn.backward", title: "Nothing more was changed",
-            message: model.keepsQueue ? "Your queue is still here. Declined changes don't count toward the free limit."
-                                      : "Declined changes don't count toward the free limit.")
+            message: model.picks != nil ? "Your picks are still there. Declined changes don't count toward the free limit."
+              : model.keepsQueue ? "Your queue is still here. Declined changes don't count toward the free limit."
+              : "Declined changes don't count toward the free limit.")
     beforeRows("Applied before that", report)
     pendingRows(report)
     leftoverRows(report)
@@ -297,7 +298,7 @@ struct CommitSheet: View {
     VStack(alignment: .leading, spacing: Roll.Space.xs) {
       Outcome(symbol: "exclamationmark.triangle", title: "Not everything was applied", message: nil)
       if model.deletesNotApplied > 0 {
-        Text("\(model.deletesNotApplied.formatted()) \(model.deletesNotApplied == 1 ? "delete" : "deletes") didn't go through; \(model.deletesNotApplied == 1 ? "it stays" : "they stay") queued.")
+        Text("\(model.deletesNotApplied.formatted()) \(model.deletesNotApplied == 1 ? "delete" : "deletes") didn't go through\(model.picks != nil ? "." : model.deletesNotApplied == 1 ? "; it stays queued." : "; they stay queued.")")
           .font(Roll.Typeface.callout)
           .foregroundStyle(.rollInk)
           .fixedSize(horizontal: false, vertical: true)
@@ -317,7 +318,7 @@ struct CommitSheet: View {
     if reason == .needsFullAccess { FullAccessNotice() }
     beforeRows("Applied before it stopped", report)
     pendingRows(report)
-    refusalRows(CommitModel.refusals(in: report))
+    RefusalRows(refusals: CommitModel.refusals(in: report))
     skippedRows(report)
     leftoverRows(report)
     heldBackRow
@@ -360,57 +361,23 @@ struct CommitSheet: View {
     }
   }
 
-  @ViewBuilder private func refusalRows(_ refusals: [CommitModel.Refusal]) -> some View {
-    if refusals.contains(where: { $0.reason == .needsFullAccess }) { FullAccessNotice() }
-    let notSquishable = refusals.compactMap { r -> (String, String)? in
-      if case .notSquishable(let why) = r.reason { (r.assetID, why) } else { nil }
-    }
-    if !notSquishable.isEmpty {
-      DisclosureGroup {
-        VStack(alignment: .leading, spacing: Roll.Space.xs) {
-          ForEach(notSquishable, id: \.0) { id, why in RefusalRow(assetID: id, reason: why) }
-        }
-        .padding(.top, Roll.Space.xs)
-      } label: {
-        Text("Not squishable yet (\(notSquishable.count))")
-          .font(Roll.Typeface.headline)
-          .foregroundStyle(.rollInk)
-      }
-      .tint(.rollInk3)
-      .rollCard()
-    }
-    let other = refusals.compactMap { r -> (String, String)? in
-      switch r.reason {
-      case .needsFullAccess, .notSquishable: nil
-      case .needsDownload: (r.assetID, "Only in iCloud. Turn on iCloud downloads and use Wi-Fi.")
-      case .notEnoughSpace: (r.assetID, "Not enough free space on your iPhone to squish it safely.")
-      case .failed(let why): (r.assetID, why)
-      }
-    }
-    if !other.isEmpty {
-      Block(label: "Not squished") {
-        RollGroup {
-          ForEach(other, id: \.0) { id, why in
-            RefusalRow(assetID: id, reason: why)
-              .padding(.horizontal, Roll.Space.m)
-              .padding(.vertical, Roll.Space.xs)
-              .frame(maxWidth: .infinity, alignment: .leading)
-          }
-        }
-      }
-    }
+  /// "Delete 1,716 photos · about 5.2 GB"; after a trial, "Looks good, delete the other 1,706".
+  private var applyLabel: String {
+    guard !model.plan.deletes.isEmpty else { return model.applyTitle }
+    if model.phase == .tried { return "Looks good, delete the other \(model.plan.deletes.count.formatted())" }
+    return "\(model.applyTitle) · \(ByteFormat.about(model.plan.estBytes))"
   }
 
   /// The confirm, in the thumb's reach: ember for the pile's action (delete, squish), ink for album-only moves.
   @ViewBuilder private var footer: some View {
-    if model.phase == .ready || model.phase == .applying {
+    if model.phase == .ready || model.phase == .applying || model.phase == .tried {
       let destructive = !model.plan.deletes.isEmpty || !model.plan.squishes.isEmpty
       VStack(spacing: Roll.Space.xs) {
         Button {
           Task { await model.apply() }
         } label: {
           ZStack {
-            Text(model.applyTitle).opacity(model.phase == .applying ? 0 : 1)
+            Text(applyLabel).minimumScaleFactor(0.7).opacity(model.phase == .applying ? 0 : 1)
             if model.phase == .applying {
               ProgressView().tint(destructive ? .white : .rollOnInk)
             }
@@ -418,6 +385,16 @@ struct CommitSheet: View {
         }
         .buttonStyle(.roll(destructive ? .destructive : .primary, fullWidth: true))
         .disabled(!model.canApply)
+        .accessibilityIdentifier("commit.apply")
+        if model.offersTrial {
+          Button("Try with \(CommitModel.trialCount) first") { Task { await model.tryFirst() } }
+            .buttonStyle(.roll(.secondary, fullWidth: true))
+            .accessibilityIdentifier("commit.try")
+        } else if model.phase == .tried {
+          Button("Stop here") { model.stopHere() }
+            .buttonStyle(.roll(.secondary, fullWidth: true))
+            .accessibilityIdentifier("commit.stop")
+        }
         if let text = model.progressText {
           Text(text)
             .font(Roll.Typeface.caption.monospacedDigit())

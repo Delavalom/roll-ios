@@ -85,6 +85,34 @@ struct AlbumSelectionTests {
   }
 }
 
+struct GridSelectionTests {
+  @Test func aSectionIsPickedAndLetGoAsOne() {
+    var g = GridSelection(ids: ["a", "b", "c", "d"], preselected: ["b"])
+    g.toggle(section: ["a", "b", "zzz"])
+    #expect(g.ordered == ["a", "b"] && g.containsAll(["a", "b"]) && !g.containsAll([]))
+    g.toggle(section: ["a", "b"])
+    #expect(g.count == 0)
+  }
+
+  @Test func aDragStaysInItsSection() {
+    var g = GridSelection(ids: ["a", "b", "c", "d", "e"])
+    g.beginDrag(at: 3, in: 2..<4)
+    g.continueDrag(to: -9)
+    #expect(g.ordered == ["c", "d"])
+    g.continueDrag(to: 99)
+    #expect(g.ordered == ["d"])
+    g.endDrag()
+    g.beginDrag(at: 0, in: 2..<2)
+    #expect(g.ordered == ["d"], "an empty section starts no drag")
+  }
+
+  @Test func showingOtherPhotosKeepsWhatsStillThere() {
+    var g = GridSelection(ids: ["a", "b", "c"], preselected: ["a", "c"])
+    g.show(["c", "b"])
+    #expect(g.ids == ["c", "b"] && g.ordered == ["c"])
+  }
+}
+
 struct SeedPickTests {
   @Test func picksUpToThree() {
     var p = SeedPick()
