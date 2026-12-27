@@ -89,7 +89,7 @@ final class FreeLimitFlowTests: XCTestCase {
     waitUntil(timeout: 10) { apply.isEnabled }
     apply.tap()
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    let deadline = Date().addingTimeInterval(30)
+    let deadline = Date().addingTimeInterval(90)  // just after seeding, the simulator's Photos can take a while to ask
     while Date() < deadline {
       for alert in [springboard.alerts.firstMatch, app.alerts.firstMatch] where alert.exists {
         if alert.buttons["Delete"].exists { return alert.buttons["Delete"].tap() }

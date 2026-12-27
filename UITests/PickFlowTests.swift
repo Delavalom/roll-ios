@@ -145,7 +145,10 @@ final class PickFlowTests: XCTestCase {
     app.buttons["picks.done"].tap()
     waitUntil { self.number(in: delete.label) == before - 1 }
     XCTAssertEqual(max(0, number(in: delete.label)), before - 1, "keeping one more inside changes the total")
-    app.buttons["cleanup.similarShots.tick"].tap()
+    // The seed doesn't always have similar shots.
+    let similar = app.buttons["cleanup.similarShots.tick"]
+    (similar.isEnabled ? similar : app.buttons["cleanup.veryBlurry.tick"]).tap()
+    waitUntil { delete.isEnabled }
     sleep(1)
     shot("cleanup-ticked")
     tapMiddle(delete)

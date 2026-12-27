@@ -101,7 +101,7 @@ final class PickLimitFlowTests: XCTestCase {
 
   @MainActor private func allowDelete() throws {
     let delete = springboard.alerts.buttons["Delete"]
-    XCTAssertTrue(delete.waitForExistence(timeout: 30), "iOS never asked")
+    XCTAssertTrue(delete.waitForExistence(timeout: 90), "iOS never asked")
     sleep(1)  // a tap while the alert is still sliding in is ignored
     delete.tap()
     waitUntil { !delete.exists }
