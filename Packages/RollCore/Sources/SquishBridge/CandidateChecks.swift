@@ -26,7 +26,7 @@ public actor CandidateChecks {
     /// Whether the Store now says something else (Home's numbers and Squish's list should refresh). A check that
     /// answers what's already stored isn't a change; a format is only probed while none is stored, so each counts.
     /// One that stopped partway may have stored some answers, so it counts too.
-    public var changed: Bool { incomplete || locality.changed + formats.recorded > 0 }
+    public var changed: Bool { incomplete || locality.changed > 0 || formats.changed }
 
     mutating func add(_ other: Outcome) {
       candidates = max(candidates, other.candidates)
@@ -39,6 +39,8 @@ public actor CandidateChecks {
       formats.refused += other.formats.refused
       formats.recorded += other.formats.recorded
       formats.timedOut += other.formats.timedOut
+      formats.sized += other.formats.sized
+      formats.gaveUp = formats.gaveUp || other.formats.gaveUp
       incomplete = incomplete || other.incomplete
       rounds += other.rounds
       elapsed += other.elapsed
@@ -64,8 +66,9 @@ public actor CandidateChecks {
 
   /// `homeCandidates`: Home's latest `CleanupSummary.localityCandidates` (reusing its duplicate groups); nil when Home
   /// hasn't scanned yet, then they're computed with a `HomeScan.scan()`. Squish's items are added either
-  /// way. `onChange` is called each time the Store says something new: after the candidates and formats, then again after
-  /// the rest of the library, which can take a minute. Returns nil when folded into the running round.
+  /// way. `onChange` is called each time the Store says something new: after the candidates and formats, after
+  /// the rest of the library, which can take a minute, then after the other big videos' sizes. Returns nil when folded
+  /// into the running round.
   public func run(homeCandidates: [String]?, onChange: @Sendable () async -> Void = {}) async -> Outcome? {
     guard !running else {
       queued = .some(homeCandidates)
@@ -105,8 +108,27 @@ public actor CandidateChecks {
     var rest = Outcome()
     do { rest.locality = try await locality.scanLibrary(skipping: ids, after: outcome.locality) } catch { rest.incomplete = true }
     if rest.changed { await onChange() }
+    // Last: a big video no list asked about (slow motion) may only just have been found on this iPhone.
+    if !outcome.formats.gaveUp, !rest.locality.gaveUp {
+      let sizes = await sizeTheRest()
+      if sizes.changed { await onChange() }
+      outcome.add(sizes)
+    }
     outcome.add(rest)
     outcome.elapsed = ContinuousClock.now - start
+    return outcome
+  }
+
+  private func sizeTheRest() async -> Outcome {
+    var outcome = Outcome()
+    do {
+      outcome.formats = try await formats.sizeTheRest()
+      // Its real size can make a video worth offering, and then its format has to be checked.
+      guard outcome.formats.sized > 0, !outcome.formats.gaveUp else { return outcome }
+      var offered = Outcome()
+      offered.formats = try await formats.screen()
+      outcome.add(offered)
+    } catch { outcome.incomplete = true }
     return outcome
   }
 }

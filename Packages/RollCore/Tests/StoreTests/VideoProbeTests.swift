@@ -22,7 +22,7 @@ struct VideoProbeTests {
     #expect(try await repo.passedVideoProbes() == ["b"])
   }
 
-  /// What the probe measured (codec, real file size, frame rate) is kept with the pass and survives a relaunch, so the
+  /// What the probe measured (codec, frame rate) is kept with the pass and survives a relaunch, so the
   /// planner can tell an already compact HEVC video from one worth squishing without probing again.
   @Test func theMeasuredFactsSurviveARelaunch() async throws {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("probe-\(UUID().uuidString)")
@@ -35,18 +35,19 @@ struct VideoProbeTests {
       edited.modified = 1
       try await repo.upsertAssets([Fixtures.asset("hevc", mediaType: 2), Fixtures.asset("plain", mediaType: 2), edited])
       try await repo.recordVideoProbePassed(assetId: "hevc",
-                                            facts: VideoProbeFacts(codec: "hvc1", bytes: 6_250_000, fps: 29.97))
+                                            facts: VideoProbeFacts(codec: "hvc1", fps: 29.97), bytes: 6_250_000)
       try await repo.recordVideoProbePassed(assetId: "plain")
-      try await repo.recordVideoProbePassed(assetId: "edited", facts: VideoProbeFacts(codec: "avc1", bytes: 1, fps: 30))
+      try await repo.recordVideoProbePassed(assetId: "edited", facts: VideoProbeFacts(codec: "avc1", fps: 30))
       edited.modified = 2
       try await repo.upsertAssets([edited])
     }
     let relaunched = Repositories(try AppDatabase.open(at: url))
     #expect(try await relaunched.videoProbeFacts() == [
-      "hevc": VideoProbeFacts(codec: "hvc1", bytes: 6_250_000, fps: 29.97),
+      "hevc": VideoProbeFacts(codec: "hvc1", fps: 29.97),
       "plain": VideoProbeFacts(),
     ], "an edited video is probed again")
     #expect(try await relaunched.passedVideoProbes() == ["hevc", "plain"])
+    #expect(try await relaunched.asset(id: "hevc")?.estBytes == 6_250_000, "the size is the asset's")
   }
 
   @Test func onlyHEVCCodecTagsCountAsHEVC() {
@@ -66,6 +67,6 @@ struct VideoProbeTests {
     let repo = Repositories(try AppDatabase(queue))
     #expect(try await repo.passedVideoProbes().isEmpty)
     let columns = try await queue.read { db in try db.columns(in: "videoProbe").map(\.name) }
-    #expect(columns == ["assetId", "verdict", "modified", "probedAt", "codec", "bytes", "fps"])
+    #expect(columns == ["assetId", "verdict", "modified", "probedAt", "codec", "fps"])  // v14 moves the size
   }
 }

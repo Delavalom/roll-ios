@@ -15,7 +15,7 @@ struct GroupingChangesTests {
     try await repo.markEmbedded(ids: ["a"])
     try await repo.recordFailedAttempts(ids: ["a"])
     try await repo.record(DecisionRecord(swipefileId: "sf1", assetId: "a", verdict: .action, decidedAt: 1))
-    try await repo.recordVideoProbePassed(assetId: "a")
+    try await repo.recordVideoProbePassed(assetId: "a", bytes: 9)  // a size orders groups, it makes none
     try await repo.markDeleted(["missing"])  // matches no row
     struct Boom: Error {}
     _ = try? await repo.database.writer.write { db in

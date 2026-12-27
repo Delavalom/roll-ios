@@ -55,6 +55,7 @@ public struct AssetRecord: Codable, Sendable, Equatable, Identifiable, Fetchable
   public var isFavorite: Bool
   public var burstId: String?
   public var uti: String?
+  /// The size every screen and plan uses: `fileBytes` once the file was read, a guess until then.
   public var estBytes: Int64
   public var cloudOnly: Bool
   public var embedded: Bool
@@ -94,6 +95,8 @@ public struct AssetRecord: Codable, Sendable, Equatable, Identifiable, Fetchable
   /// The library's edit date (v13, seconds since 1970), library-owned: 0 when never edited, nil when not read yet.
   /// Another date means other pixels, so sync has the photo analysed again (`Repositories.upsertAssets`).
   public var edited: Double?
+  /// The original file's size as read from it (v14); nil while `estBytes` is a guess (`Repositories+FileSize`).
+  public var fileBytes: Int64?
 
   /// From the original-resource check only (`originalLocal`). `cloudOnly` is about thumbnails, not this.
   public var locality: AssetLocality {
@@ -111,7 +114,7 @@ public struct AssetRecord: Codable, Sendable, Equatable, Identifiable, Fetchable
               phash: UInt64? = nil, featurePrint: Data? = nil, deleted: Bool = false, deletedAt: Double? = nil,
               attempts: Int = 0, modified: Double? = nil, source: AnalysisSource? = nil, previewSide: Int? = nil,
               originalLocal: Bool? = nil, lat: Double? = nil, lon: Double? = nil, locationChecked: Bool = false,
-              eventId: String? = nil, edited: Double? = nil) {
+              eventId: String? = nil, edited: Double? = nil, fileBytes: Int64? = nil) {
     self.id = id; self.mediaType = mediaType; self.subtypes = subtypes; self.created = created
     self.pixelW = pixelW; self.pixelH = pixelH; self.duration = duration; self.isFavorite = isFavorite
     self.burstId = burstId; self.uti = uti; self.estBytes = estBytes; self.cloudOnly = cloudOnly
@@ -121,13 +124,13 @@ public struct AssetRecord: Codable, Sendable, Equatable, Identifiable, Fetchable
     self.modified = modified; self.source = source; self.previewSide = previewSide
     self.originalLocal = originalLocal
     self.lat = lat; self.lon = lon; self.locationChecked = locationChecked; self.eventId = eventId
-    self.edited = edited
+    self.edited = edited; self.fileBytes = fileBytes
   }
 
   private enum CodingKeys: String, CodingKey {
     case id, mediaType, subtypes, created, pixelW, pixelH, duration, isFavorite, burstId, uti, estBytes, cloudOnly
     case embedded, signalsDone, blur, aesthetic, isUtility, sensitive, featurePrint, deleted, deletedAt, attempts, modified
-    case source, previewSide, originalLocal, lat, lon, locationChecked, eventId, edited
+    case source, previewSide, originalLocal, lat, lon, locationChecked, eventId, edited, fileBytes
     case phashBits = "phash"
   }
 }

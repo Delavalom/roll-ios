@@ -102,6 +102,6 @@ struct LibraryUpsertTests {
     let repo = Repositories(try AppDatabase(queue))
     let a = try #require(try await repo.asset(id: "a"))
     #expect(a.embedded && a.signalsDone && a.modified == 3 && a.edited == nil)
-    #expect(try await queue.read { $0.totalChangesCount } - before == 1, "the migration's own bookkeeping row")
+    #expect(try await queue.read { $0.totalChangesCount } - before == 2, "the migrations' own bookkeeping rows, v13's and v14's")
   }
 }

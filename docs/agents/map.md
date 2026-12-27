@@ -67,6 +67,7 @@ Packages/RollCore/        Local SwiftPM package; one target per module
                           events, saved searches; v12: assetTag + assetTagRead scene labels, Repositories+Tags; RankingChanges
                           counts tag writes apart as tagGeneration), records, Repositories, VectorStore (actor over EmbeddingIndex),
                           squishJournal, squishRefusal (remembered run-time refusals; hold while asset.modified is unchanged)
+                          One size per asset: estBytes, the file's own once read (Repositories+FileSize, v14 fileBytes)
   Entitlements/           FreeQuota (policy only; the counter is Repositories.consumeCounter; FreeAllowance: what the card stack says about it; `countsAlbumAdds` is THE
                           switch for whether album adds spend free items, false today), ProStatus protocol
   Commit/                 CommitPlanner (pure; `protecting:` keeps one shot of a duplicate group), PhotoKitCommitter

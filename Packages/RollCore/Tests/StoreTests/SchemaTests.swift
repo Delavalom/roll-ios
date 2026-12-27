@@ -27,7 +27,8 @@ struct SchemaTests {
                           "previewSide",  // v7
                           "originalLocal",  // v8
                           "lat", "lon", "locationChecked", "eventId",  // v11
-                          "edited"])  // v13
+                          "edited",  // v13
+                          "fileBytes"])  // v14
       #expect(try db.columns(in: "swipefile").map(\.name).contains("classifierRevision"))  // v2
     }
   }
@@ -36,7 +37,7 @@ struct SchemaTests {
     let db = try AppDatabase.inMemory()
     try Schema.migrator.migrate(db.writer)
     let applied = try db.writer.read { db in try Schema.migrator.appliedIdentifiers(db) }
-    #expect(applied == ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13"])
+    #expect(applied == ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14"])
   }
 
   @Test func v11KeepsEarlierRowsAndMarksTheirLocationUnread() async throws {

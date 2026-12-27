@@ -9,6 +9,10 @@ import Store
 /// leaves the list and the savings). Videos only in iCloud aren't probed (nothing is downloaded). One probing task at
 /// a time: a call made while one runs waits for it instead of starting another.
 ///
+/// The same reading gives the file's size, for refused videos too. `sizeTheRest` reads the size of every other big local
+/// video still sized by a guess (slow motion, not worth squishing, or checked before Roll kept sizes), and only the
+/// size: a format it didn't store is still checked when Squish offers the video (docs/data-rules/one-size.md).
+///
 /// Each probe gets `timeout`. One that doesn't answer records nothing (the video isn't selected by default) and isn't
 /// probed again until the next launch; after `maxConsecutiveTimeouts` in a row the pass stops (PhotoKit isn't
 /// answering).
@@ -20,9 +24,15 @@ public actor SquishFormatScreen {
     /// Results stored: passes and refusals.
     public var recorded: Int
     public var timedOut: Int
-    public init(refused: Int = 0, recorded: Int = 0, timedOut: Int = 0) {
-      self.refused = refused; self.recorded = recorded; self.timedOut = timedOut
+    /// Sizes read by `sizeTheRest`.
+    public var sized: Int
+    /// Stopped after `maxConsecutiveTimeouts` in a row: PhotoKit isn't answering.
+    public var gaveUp: Bool
+    public init(refused: Int = 0, recorded: Int = 0, timedOut: Int = 0, sized: Int = 0, gaveUp: Bool = false) {
+      self.refused = refused; self.recorded = recorded; self.timedOut = timedOut; self.sized = sized; self.gaveUp = gaveUp
     }
+    /// Whether the Store says something new.
+    public var changed: Bool { recorded + sized > 0 }
   }
 
   /// Opening a local video and reading its track formats takes well under a second.
@@ -34,6 +44,8 @@ public actor SquishFormatScreen {
   private let timeout: Duration
   /// Probed with an answer during this launch (an unreadable video is tried again on the next pass).
   private var probed: Set<String> = []
+  /// Read for their size alone during this launch. Not in `probed`: their format wasn't stored.
+  private var sizeRead: Set<String> = []
   /// Probes that timed out during this launch: tried again next launch.
   private var timedOut: Set<String> = []
   private var running: Task<Screening, Error>?
@@ -71,12 +83,20 @@ public actor SquishFormatScreen {
     }.map(\.assetID))
   }
 
+  /// Reads the size of the big local videos still sized by a guess after `screen`. It may take a while on a large
+  /// library, so it doesn't hold a `screen` up: they can overlap.
+  public func sizeTheRest() async throws -> Screening {
+    try await probe(try await repositories.guessedVideoIDs(over: SquishCandidates.minVideoBytes), sizeOnly: true)
+  }
+
   /// Probes `ids`: videos Squish offers, without a stored result and known to be on this iPhone. Stops at `deadline`
-  /// with what it stored; the probe that cuts short is tried again on the next pass.
-  func probe(_ ids: [String], until deadline: ContinuousClock.Instant? = nil) async throws -> Screening {
+  /// with what it stored; the probe that cuts short is tried again on the next pass. `sizeOnly`: any local videos, and
+  /// only their size is stored.
+  func probe(_ ids: [String], until deadline: ContinuousClock.Instant? = nil,
+             sizeOnly: Bool = false) async throws -> Screening {
     var screening = Screening(), inARow = 0
     let probe = probe
-    for id in ids where !probed.contains(id) && !timedOut.contains(id) {
+    for id in ids where !probed.contains(id) && !timedOut.contains(id) && !(sizeOnly && sizeRead.contains(id)) {
       try Task.checkCancellation()
       let left = deadline.map { min(timeout, $0 - .now) } ?? timeout
       guard left > .zero else { break }
@@ -87,17 +107,23 @@ public actor SquishFormatScreen {
         timedOut.insert(id)
         screening.timedOut += 1
         inARow += 1
-        if inARow >= Self.maxConsecutiveTimeouts { break }
+        if inARow >= Self.maxConsecutiveTimeouts { screening.gaveUp = true; break }
         continue
       }
       inARow = 0
       guard let result = answer else { continue }
+      if sizeOnly {
+        sizeRead.insert(id)
+        if let bytes = result.bytes, try await repositories.recordFileBytes(assetId: id, bytes: bytes) { screening.sized += 1 }
+        continue
+      }
       probed.insert(id)
       screening.recorded += 1
       switch result.verdict {
       case .squishable:
         // What the file measured lets the plan drop a video that's already compact (`SquishPlanner.offer`).
-        try await repositories.recordVideoProbePassed(assetId: id, facts: result.facts ?? VideoProbeFacts())
+        try await repositories.recordVideoProbePassed(assetId: id, facts: result.facts ?? VideoProbeFacts(), bytes: result.bytes)
+        continue
       case .dolbyVision:
         try await repositories.recordSquishRefusal(assetId: id, reason: SquishRefusal.hdrVideoKept)
         screening.refused += 1
@@ -105,6 +131,7 @@ public actor SquishFormatScreen {
         try await repositories.recordSquishRefusal(assetId: id, reason: SquishRefusal.text(for: .unsupportedFormat))
         screening.refused += 1
       }
+      if let bytes = result.bytes { try await repositories.recordFileBytes(assetId: id, bytes: bytes) }
     }
     return screening
   }

@@ -87,7 +87,7 @@ struct HomeScanTests {
   /// Everything `DuplicateGrouper`, `groupable`, `KeeperPolicy` and `CleanupSummary.kind` read, one column at a time.
   @Test(arguments: [
     "deleted = 1", "signalsDone = 0", "mediaType = 2", "created = 5000", "burstId = 'x'", "phash = 77", "featurePrint = NULL",
-    "previewSide = 120", "estBytes = 999", "isFavorite = 1", "aesthetic = 0.9", "pixelW = 4000", "pixelH = 4000",
+    "previewSide = 120", "isFavorite = 1", "aesthetic = 0.9", "pixelW = 4000", "pixelH = 4000",
   ])
   func eachColumnRegroups(_ assignment: String) async throws {
     let (repo, home) = try await Self.world()
@@ -100,9 +100,22 @@ struct HomeScanTests {
 
   @Test func everyGroupingColumnHasACaseAbove() {
     #expect(Set(Repositories.groupingColumns) == [
-      "id", "deleted", "signalsDone", "mediaType", "created", "burstId", "phash", "featurePrint", "previewSide", "estBytes",
+      "id", "deleted", "signalsDone", "mediaType", "created", "burstId", "phash", "featurePrint", "previewSide",
       "isFavorite", "aesthetic", "pixelW", "pixelH",
     ])
+  }
+
+  /// Reading a file's size is no reason to group again, and Home still lists the biggest set first.
+  @Test func aFilesSizeReordersTheGroupsWithoutRegrouping() async throws {
+    let (repo, home) = try await Self.world()
+    let before = try await home.scan().groups.map(\.id)
+    let last = try #require(before.last)
+    #expect(before.count == 2)
+    try await repo.recordFileBytes(assetId: last, bytes: 1_000_000)
+    let after = try await home.scan()
+    #expect(await home.groupings == 1)
+    #expect(after.groups.first?.id == last)
+    #expect(after == (try await CleanupScanner(repositories: repo).scan()))
   }
 
   @Test func theAppsOwnWritesRegroup() async throws {
@@ -133,7 +146,8 @@ struct HomeScanTests {
     _ = try await regrouped("a favorite")
     #expect(try await home.scan().groups.first { $0.members.contains("a") }?.keeper == "a")
     try await repo.updateTypes([(id: "a", uti: "public.png", estBytes: 5_000)])
-    _ = try await regrouped("a new size estimate")
+    _ = try await home.scan()
+    #expect(await home.groupings == expected, "a size makes no group")
     try await repo.journalBegin(assetID: "a", originalBytes: 10, newBytes: 5)
     try await repo.journalNoteNewAsset(assetID: "a", newAssetID: "b")
     #expect(try await regrouped("a copy Roll made is never grouped").isEmpty)

@@ -54,23 +54,20 @@ public enum SquishCandidates {
     min(hevcTargetBitrate(pixelW: pixelW, pixelH: pixelH, fps: fps, bitsPerPixel: bitsPerPixel), sourceBitrate)
   }
 
-  /// The size a plan counts for `record`: what the probe measured (`facts`), else the Store's estimate.
-  public static func sourceBytes(_ record: AssetRecord, facts: VideoProbeFacts?) -> Int64 {
-    facts?.bytes.flatMap { $0 > 0 ? $0 : nil } ?? record.estBytes
-  }
-
   /// The frame rate a plan counts for a video: the probe's (`facts`), else `assumedFPS`.
   public static func frameRate(_ facts: VideoProbeFacts?) -> Double {
     facts?.fps.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? assumedFPS
   }
 
-  /// `isCandidate(_:)` with what the probe measured about a video (its real size and frame rate) when known. The
+  /// `isCandidate(_:)` for a video whose file was read (its size is real, and `facts` has its frame rate). The
   /// bitrate is compared with the target at the 1080p cap (`Downscale`): a real 4K file runs below 1.5x the 4K
   /// target, yet downscaling it saves most of it. `SquishPlanner.offer` then applies the savings floor.
   public static func isCandidate(_ record: AssetRecord, facts: VideoProbeFacts?) -> Bool {
-    guard let facts, record.mediaType == videoMediaType else { return isCandidate(record) }
+    // `fileBytes`: the size stays when the facts lapse (a favourite is enough), and the video must stay offered to be
+    // probed again.
+    guard record.mediaType == videoMediaType, facts != nil || record.fileBytes != nil else { return isCandidate(record) }
     if record.deleted || record.burstId != nil || record.subtypes & excludedSubtypes != 0 { return false }
-    let bytes = sourceBytes(record, facts: facts)
+    let bytes = record.estBytes
     if bytes > minVideoBytes { return true }
     guard let seconds = record.duration, seconds > 0, bytes > 0 else { return false }
     let capped = Downscale.forSource(w: record.pixelW ?? 0, h: record.pixelH ?? 0, keep4K: false)
