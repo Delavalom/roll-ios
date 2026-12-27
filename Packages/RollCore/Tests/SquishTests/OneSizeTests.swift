@@ -94,14 +94,45 @@ struct OneSizeTests {
     try await repo.recordSquishRefusal(assetId: "refused", reason: SquishRefusal.hdrVideoKept)
     let probe = Probe(["refused": VideoProbeResult(verdict: .dolbyVision, bytes: 90_000_000), "slowmo": Self.passing()])
     let screen = SquishFormatScreen(probe: probe, repositories: repo)
-    let first = try await screen.screen()
+    #expect(try await screen.screen().changed == false, "neither is offered, so no format is checked")
+    let first = try await screen.sizeTheRest()
     #expect(first == SquishFormatScreen.Screening(sized: 2) && first.changed)
     #expect(Set(probe.probed) == ["refused", "slowmo"], "nothing is asked about a video in iCloud")
     #expect(try await repo.assets(ids: ["refused", "slowmo", "cloud"]).map(\.estBytes) == [90_000_000, Self.real, 75_000_000])
     #expect(try await repo.passedVideoProbes().isEmpty)
     #expect(try await SquishCatalog.load(repositories: repo, keep4K: false).items.isEmpty)
-    let again = try await SquishFormatScreen(probe: probe, repositories: repo).screen()
+    let again = try await SquishFormatScreen(probe: probe, repositories: repo).sizeTheRest()
     #expect(!again.changed && probe.probed.count == 2, "once read, a size isn't read again")
+  }
+
+  /// A long screen recording Squish could take but wouldn't make 30% smaller, and a video that passed its format check
+  /// without a size: no format check will read either again.
+  @Test func bigVideosNoFormatCheckReadsAreSizedToo() async throws {
+    let repo = Repositories(try AppDatabase.inMemory())
+    var recording = Self.video("recording")
+    (recording.pixelW, recording.pixelH, recording.duration) = (886, 1920, 100)
+    recording.estBytes = SizeEstimator.estimate(mediaType: 2, pixelW: 886, pixelH: 1920, duration: 100, uti: nil)
+    #expect(SquishCandidates.isCandidate(recording) && SquishPlanner.offer(for: recording, keep4K: false) == nil)
+    try await repo.upsertAssets([recording, Self.video("passed")])
+    try await repo.recordVideoProbePassed(assetId: "passed", facts: VideoProbeFacts(codec: "avc1", fps: 30), bytes: nil)
+    let screen = SquishFormatScreen(probe: Probe(["recording": Self.passing(), "passed": Self.passing()]), repositories: repo)
+    #expect(try await screen.screen().changed == false)
+    #expect(try await screen.sizeTheRest().sized == 2)
+    #expect(try await repo.assets(ids: ["recording", "passed"]).map(\.estBytes) == [Self.real, Self.real])
+  }
+
+  /// Reading a size isn't a format check: a refusal that lapses (a favourite) is checked again in the same launch.
+  @Test func aVideoReadForItsSizeStillHasItsFormatChecked() async throws {
+    let repo = Repositories(try AppDatabase.inMemory())
+    try await repo.upsertAssets([Self.video()])
+    try await repo.recordSquishRefusal(assetId: "v", reason: SquishRefusal.hdrVideoKept)
+    let screen = SquishFormatScreen(probe: Probe(["v": VideoProbeResult(verdict: .dolbyVision, bytes: Self.real)]),
+                                    repositories: repo)
+    #expect(try await screen.sizeTheRest().sized == 1)
+    try await repo.upsertAssets([Self.video(modified: 2)])
+    #expect(try await SquishCatalog.load(repositories: repo, keep4K: false).items.map(\.assetID) == ["v"])
+    #expect(try await screen.run() == 1)
+    #expect(try await SquishCatalog.load(repositories: repo, keep4K: false).items.isEmpty)
   }
 
   /// The copy a squish made is a file Roll wrote: its size is known before the library reports it.

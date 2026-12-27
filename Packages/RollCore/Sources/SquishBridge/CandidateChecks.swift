@@ -40,6 +40,7 @@ public actor CandidateChecks {
       formats.recorded += other.formats.recorded
       formats.timedOut += other.formats.timedOut
       formats.sized += other.formats.sized
+      formats.gaveUp = formats.gaveUp || other.formats.gaveUp
       incomplete = incomplete || other.incomplete
       rounds += other.rounds
       elapsed += other.elapsed
@@ -65,8 +66,9 @@ public actor CandidateChecks {
 
   /// `homeCandidates`: Home's latest `CleanupSummary.localityCandidates` (reusing its duplicate groups); nil when Home
   /// hasn't scanned yet, then they're computed with a `HomeScan.scan()`. Squish's items are added either
-  /// way. `onChange` is called each time the Store says something new: after the candidates and formats, then again after
-  /// the rest of the library, which can take a minute. Returns nil when folded into the running round.
+  /// way. `onChange` is called each time the Store says something new: after the candidates and formats, after the
+  /// other big videos' sizes, then after the rest of the library, which can take a minute. Returns nil when folded into
+  /// the running round.
   public func run(homeCandidates: [String]?, onChange: @Sendable () async -> Void = {}) async -> Outcome? {
     guard !running else {
       queued = .some(homeCandidates)
@@ -103,6 +105,12 @@ public actor CandidateChecks {
     let screened = outcome.locality.local > 0 ? nil : catalog
     do { outcome.formats = try await formats.screen(catalog: screened) } catch { outcome.incomplete = true }
     if outcome.changed { await onChange() }
+    if !outcome.formats.gaveUp {
+      var sizes = Outcome()
+      do { sizes.formats = try await formats.sizeTheRest() } catch { sizes.incomplete = true }
+      if sizes.changed { await onChange() }
+      outcome.add(sizes)
+    }
     var rest = Outcome()
     do { rest.locality = try await locality.scanLibrary(skipping: ids, after: outcome.locality) } catch { rest.incomplete = true }
     if rest.changed { await onChange() }

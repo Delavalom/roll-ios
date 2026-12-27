@@ -121,4 +121,47 @@ struct CandidateChecksTests {
     checker.release()
     probe.release()
   }
+
+  /// Home hears about the formats before the other videos' sizes are read. Timeouts between answers don't skip that
+  /// part; three in a row (PhotoKit isn't answering) do.
+  @Test(arguments: [false, true]) func theOtherBigVideosSizesComeAfterTheFormats(silent: Bool) async throws {
+    final class Sizes: VideoFormatProbing {
+      let hung: Set<String>
+      let events = Mutex<[String]>([])
+      private let waiting = Mutex<[CheckedContinuation<VideoProbeResult?, Never>]>([])
+      init(hung: Set<String>) { self.hung = hung }
+      func verdict(for assetID: String) async -> VideoFormatVerdict? { .squishable }
+      func probe(for assetID: String) async -> VideoProbeResult? {
+        events.withLock { $0.append(assetID) }
+        guard hung.contains(assetID) else { return VideoProbeResult(verdict: .squishable, bytes: 160_000_000) }
+        return await withCheckedContinuation { c in waiting.withLock { $0.append(c) } }
+      }
+      func release() { waiting.withLock { $0 }.forEach { $0.resume(returning: nil) } }
+    }
+    let repo = Repositories(try AppDatabase.inMemory())
+    // Largest first: hung and answering ones alternate.
+    var videos = (0..<6).map { i in
+      var v = Self.video("v\(i)")
+      v.estBytes -= Int64(i)
+      return v
+    }
+    videos.append(Self.video("slowmo"))
+    videos[6].subtypes = SquishCandidates.videoHighFrameRate
+    for i in videos.indices { videos[i].originalLocal = true }
+    try await repo.upsertAssets(videos)
+    let probe = Sizes(hung: silent ? ["v0", "v1", "v2"] : ["v0", "v2", "v4"])
+    let checks = CandidateChecks(
+      repositories: repo,
+      locality: LocalityScanner(repositories: repo, checker: Checker(local: Set(videos.map(\.id))), timeout: .seconds(5)),
+      formats: SquishFormatScreen(probe: probe, repositories: repo, timeout: .seconds(1)))
+    let outcome = await checks.run(homeCandidates: []) { probe.events.withLock { $0.append("home") } }
+    let events = probe.events.withLock { $0 }
+    if silent {
+      #expect(outcome?.formats.gaveUp == true && events == ["v0", "v1", "v2"])
+    } else {
+      #expect(outcome?.formats.timedOut == 3 && outcome?.formats.sized == 1)
+      #expect(events == ["v0", "v1", "v2", "v3", "v4", "v5", "home", "slowmo", "home"])
+    }
+    probe.release()
+  }
 }
