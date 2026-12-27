@@ -37,8 +37,8 @@ final class CleanUpModel {
   func load() async {
     await duplicates.load()
     await similar.load()
-    if screenshots.state != .ready { await screenshots.load() }
-    if blurry.state != .ready { await blurry.load() }
+    await screenshots.start()
+    await blurry.start()
     hasLoaded = app.home.hasLoaded
   }
 

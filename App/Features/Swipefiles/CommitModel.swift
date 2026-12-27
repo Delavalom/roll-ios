@@ -135,6 +135,7 @@ final class CommitModel {
       phase = tried.isEmpty ? .ready : .tried
     } catch where earlier != CommitReport() {
       // Planned again after a run: that one still happened, so never "nothing was changed".
+      deletesNotApplied = tried.isEmpty ? 0 : plan.deletes.count
       phase = .stopped(earlier, .failed("Roll couldn't check the rest again, so nothing more was changed."))
     } catch {
       phase = .failed(picks == nil ? "Your queue couldn't load." : "Your picks couldn't load. Nothing was changed.")
@@ -197,10 +198,12 @@ final class CommitModel {
     switch phase {
     case .done(let report), .cancelled(let report), .stopped(let report, _):
       guard isPro, heldBack > 0, !report.hasUnsettledCopies else { return }
+      let waiting = heldBack
       heldBack = 0
       tried = []  // that question was answered: this is a new plan, not the trial's rest
       earlier = report
       await load()
+      if case .stopped = phase, plan.squishes.isEmpty { deletesNotApplied = waiting }  // still the last run's plan
     default: break
     }
   }
