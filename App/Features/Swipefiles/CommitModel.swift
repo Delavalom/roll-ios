@@ -133,6 +133,9 @@ final class CommitModel {
       try await replan()
       // Back from the paywall after a trial: still the trial's screen.
       phase = tried.isEmpty ? .ready : .tried
+    } catch where earlier != CommitReport() {
+      // Planned again after a run: that one still happened, so never "nothing was changed".
+      phase = .stopped(earlier, .failed("Roll couldn't check the rest again, so nothing more was changed."))
     } catch {
       phase = .failed(picks == nil ? "Your queue couldn't load." : "Your picks couldn't load. Nothing was changed.")
     }

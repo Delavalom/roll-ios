@@ -209,28 +209,12 @@ struct FullAccessNotice: View {
   }
 }
 
-struct RefusalRow: View {
-  let assetID: String
-  let reason: String
-
-  var body: some View {
-    HStack(spacing: Roll.Space.s) {
-      Thumbnail(id: assetID, side: 120)
-        .frame(width: 44, height: 44)
-        .clipShape(RoundedRectangle(cornerRadius: Roll.Radius.cell, style: .continuous))
-      Text(reason)
-        .font(Roll.Typeface.subhead)
-        .foregroundStyle(.rollInk2)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-    .accessibilityElement(children: .combine)
-  }
-}
-
 /// What the free cleanups don't cover; opens the paywall. Nothing when they cover it all.
 struct QuotaRow: View {
   let blocked: Int
   let keepsQueue: Bool
+  /// What the rest would be when nothing stays queued: squished, or deleted (picks).
+  let squishes: Bool
   let unlock: () -> Void
 
   var body: some View {
@@ -239,7 +223,7 @@ struct QuotaRow: View {
         RollNotice(symbol: "lock.fill",
                    title: "\(blocked.formatted()) more \(blocked == 1 ? "item needs" : "items need") Roll Pro",
                    message: keepsQueue ? "The first 50 cleanups are free. Unlock Pro to apply the rest; they stay queued until then."
-                     : "The first 50 cleanups are free. Unlock Pro to delete the rest too.")
+                     : "The first 50 cleanups are free. Unlock Pro to \(squishes ? "squish" : "delete") the rest too.")
           .contentShape(RoundedRectangle(cornerRadius: Roll.Radius.card, style: .continuous))
       }
       .buttonStyle(PressScale())

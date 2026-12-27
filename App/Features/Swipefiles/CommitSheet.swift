@@ -61,7 +61,7 @@ struct CommitSheet: View {
       }
       .safeAreaInset(edge: .bottom) { footer }
       .task { await model.load() }
-      .task(id: isFinished) { await askForRating() }
+      .task(id: isFinished && model.phase != .tried) { await askForRating() }
       .onChange(of: model.phase) { _, phase in
         switch phase {
         case .cancelled, .stopped, .failed: hadTrouble = true
@@ -136,7 +136,7 @@ struct CommitSheet: View {
       planRows
     case .tried:
       TriedRows(ids: model.tried, remaining: model.plan.deletes.count)
-      QuotaRow(blocked: model.plan.blockedByQuota, keepsQueue: model.keepsQueue) { showingPaywall = true }
+      QuotaRow(blocked: model.plan.blockedByQuota, keepsQueue: model.keepsQueue, squishes: model.picks == nil) { showingPaywall = true }
     case .done(let report):
       reportRows(report)
     case .cancelled(let report):
@@ -170,7 +170,7 @@ struct CommitSheet: View {
       }
     }
     if !plan.squishes.isEmpty { squishRows }
-    QuotaRow(blocked: model.plan.blockedByQuota, keepsQueue: model.keepsQueue) { showingPaywall = true }
+    QuotaRow(blocked: model.plan.blockedByQuota, keepsQueue: model.keepsQueue, squishes: model.picks == nil) { showingPaywall = true }
   }
 
   @ViewBuilder private var squishRows: some View {
@@ -232,7 +232,7 @@ struct CommitSheet: View {
         }
       }
     }
-    refusalRows(CommitModel.refusals(in: report))
+    RefusalRows(refusals: CommitModel.refusals(in: report))
     skippedRows(report)
     leftoverRows(report)
   }
@@ -318,7 +318,7 @@ struct CommitSheet: View {
     if reason == .needsFullAccess { FullAccessNotice() }
     beforeRows("Applied before it stopped", report)
     pendingRows(report)
-    refusalRows(CommitModel.refusals(in: report))
+    RefusalRows(refusals: CommitModel.refusals(in: report))
     skippedRows(report)
     leftoverRows(report)
     heldBackRow
@@ -357,47 +357,6 @@ struct CommitSheet: View {
         Button("Remove \(report.leftoverCopyIDs.count) leftover \(report.leftoverCopyIDs.count == 1 ? "copy" : "copies")",
                role: .destructive) { Task { await model.discardCopies(report.leftoverCopyIDs) } }
           .buttonStyle(.roll(.secondary, fullWidth: true))
-      }
-    }
-  }
-
-  @ViewBuilder private func refusalRows(_ refusals: [CommitModel.Refusal]) -> some View {
-    if refusals.contains(where: { $0.reason == .needsFullAccess }) { FullAccessNotice() }
-    let notSquishable = refusals.compactMap { r -> (String, String)? in
-      if case .notSquishable(let why) = r.reason { (r.assetID, why) } else { nil }
-    }
-    if !notSquishable.isEmpty {
-      DisclosureGroup {
-        VStack(alignment: .leading, spacing: Roll.Space.xs) {
-          ForEach(notSquishable, id: \.0) { id, why in RefusalRow(assetID: id, reason: why) }
-        }
-        .padding(.top, Roll.Space.xs)
-      } label: {
-        Text("Not squishable yet (\(notSquishable.count))")
-          .font(Roll.Typeface.headline)
-          .foregroundStyle(.rollInk)
-      }
-      .tint(.rollInk3)
-      .rollCard()
-    }
-    let other = refusals.compactMap { r -> (String, String)? in
-      switch r.reason {
-      case .needsFullAccess, .notSquishable: nil
-      case .needsDownload: (r.assetID, "Only in iCloud. Turn on iCloud downloads and use Wi-Fi.")
-      case .notEnoughSpace: (r.assetID, "Not enough free space on your iPhone to squish it safely.")
-      case .failed(let why): (r.assetID, why)
-      }
-    }
-    if !other.isEmpty {
-      Block(label: "Not squished") {
-        RollGroup {
-          ForEach(other, id: \.0) { id, why in
-            RefusalRow(assetID: id, reason: why)
-              .padding(.horizontal, Roll.Space.m)
-              .padding(.vertical, Roll.Space.xs)
-              .frame(maxWidth: .infinity, alignment: .leading)
-          }
-        }
       }
     }
   }

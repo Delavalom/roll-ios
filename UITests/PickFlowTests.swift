@@ -40,7 +40,7 @@ final class PickFlowTests: XCTestCase {
     waitUntil { copy.label == "Goes" && delete.isEnabled }
     XCTAssertEqual(number(in: delete.label), all)
 
-    delete.tap()
+    tapMiddle(delete)
     try confirm(all, in: app, shotName: "duplicates-check")
     app.buttons["Done"].tap()
     // Two shots kept from different sets can look alike: they're a new, smaller round, never the old one.
@@ -68,7 +68,7 @@ final class PickFlowTests: XCTestCase {
     waitUntil { delete.isEnabled }
     XCTAssertEqual(number(in: delete.label), count)
     shot("similar-picked")
-    delete.tap()
+    tapMiddle(delete)
     try confirm(count, in: app, shotName: "similar-check")
   }
 
@@ -100,7 +100,7 @@ final class PickFlowTests: XCTestCase {
     waitUntil { self.number(in: delete.label) > 3 }
     let all = number(in: delete.label)
     shot("grid-all")
-    delete.tap()
+    tapMiddle(delete)
     let trial = app.buttons["commit.try"]
     guard all > 20 else {
       XCTAssertTrue(app.buttons["commit.apply"].waitForExistence(timeout: 15))
@@ -148,7 +148,7 @@ final class PickFlowTests: XCTestCase {
     app.buttons["cleanup.similarShots.tick"].tap()
     sleep(1)
     shot("cleanup-ticked")
-    delete.tap()
+    tapMiddle(delete)
     XCTAssertTrue(app.buttons["commit.apply"].waitForExistence(timeout: 15))
     sleep(1)
     shot("cleanup-check")
@@ -201,8 +201,7 @@ final class PickFlowTests: XCTestCase {
     let count = number(in: delete.label)
     XCTAssertGreaterThan(count, 0)
     sleep(1)
-    // The middle, by coordinates: XCTest's own tap sometimes picks the corner outside the button's capsule.
-    delete.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    tapMiddle(delete)
     let apply = app.buttons["commit.apply"]
     _ = apply.waitForExistence(timeout: 15)
     shot("\(shotName)-check")
@@ -280,9 +279,15 @@ final class PickFlowTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Deleted \(count.formatted())"].waitForExistence(timeout: 30))
   }
 
+  /// By coordinates: XCTest's own tap sometimes picks the corner outside the button's capsule.
+  @MainActor private func tapMiddle(_ button: XCUIElement) {
+    button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+  }
+
   @MainActor private func allowDelete() throws {
     let delete = springboard.alerts.buttons["Delete"]
     XCTAssertTrue(delete.waitForExistence(timeout: 30), "iOS never asked")
+    sleep(1)  // a tap while the alert is still sliding in is ignored
     delete.tap()
     waitUntil { !delete.exists }
   }

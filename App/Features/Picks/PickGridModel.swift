@@ -93,11 +93,11 @@ final class PickGridModel {
     if changed { await libraryChanged() }
   }
 
-  /// Its photos come from the library as it's read; a search's matches and a Clean up kind are fixed when opened.
+  /// Its photos come from the library as it's read; a search's matches are fixed when opened.
   var fillsAsRead: Bool {
     switch source {
-    case .screenshots, .pile: true
-    case .matches, .cleanUp: false
+    case .screenshots, .pile, .cleanUp: true
+    case .matches: false
     }
   }
 
@@ -135,9 +135,10 @@ final class PickGridModel {
         let byId = try await app.repositories.assets(ids: ids).reduce(into: [:]) { $0[$1.id] = $1 }
         found = ids.compactMap { byId[$0] }.filter { !$0.deleted }
       }
-      let firstLoad = state == .loading
+      // Also when it opened before its photos were read: they come picked, like the rest of the kind.
+      let startsPicked = state == .loading || sections.isEmpty
       records = Dictionary(uniqueKeysWithValues: found.map { ($0.id, $0) })
-      if case .cleanUp = source, firstLoad {
+      if case .cleanUp = source, startsPicked {
         arrange(found)
         selection.selectAll()
       } else {

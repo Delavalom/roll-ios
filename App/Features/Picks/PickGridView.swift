@@ -45,9 +45,11 @@ struct PickGridScreen: View {
         case .ready:
           TrustLine(text: model.trust)
           controls
-          ForEach(Array(model.sections.enumerated()), id: \.element.id) { index, section in
+          // Each row carries its own start: iOS draws a row once more after a delete took its section away, and looking
+          // the start up then would be out of range.
+          ForEach(Array(zip(model.sections, model.starts)), id: \.0.id) { section, start in
             header(section)
-            grid(section, start: model.starts[index])
+            grid(section, start: start)
           }
         }
       }

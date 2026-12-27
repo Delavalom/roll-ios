@@ -42,6 +42,12 @@ final class CleanUpModel {
     hasLoaded = app.home.hasLoaded
   }
 
+  /// More photos were read: the kinds that were empty look again. One with photos stays as it is under the user's picks.
+  func libraryChanged() async {
+    await screenshots.libraryChanged()
+    await blurry.libraryChanged()
+  }
+
   /// What a kind would delete, after looking inside. Similar shots are taken whole here, not by day.
   func picks(_ kind: CleanUpKind) -> [String] {
     switch kind {
@@ -152,6 +158,7 @@ private struct CleanUpScreen: View {
     }
     .task(id: model.groups) { await model.load() }
     .task(id: app.home.hasLoaded) { if app.home.hasLoaded, !model.hasLoaded { await model.load() } }
+    .onChange(of: app.libraryRevision) { Task { await model.libraryChanged() } }
     .navigationDestination(item: $inside, destination: look)
     .lastCheck($request, app: app) { model.removed($0.deleted) }
   }
@@ -165,7 +172,7 @@ private struct CleanUpScreen: View {
     case .veryBlurry: total.count == 1 ? "photo" : "photos"
     }
     return PickRow(fan: model.fan(kind), symbol: "sparkles.rectangle.stack", title: kind.title,
-                   detail: model.failed(kind) ? "Couldn't load" : total.count == 0 ? (model.fan(kind).isEmpty ? "None found" : "All stay")
+                   detail: model.failed(kind) ? "Couldn't load" : total.count == 0 ? (!model.fan(kind).isEmpty ? "All stay" : app.isReadingLibrary ? "Still reading your photos" : "None found")
                      : "\(total.count.formatted()) \(detail) · \(ByteFormat.about(total.bytes))",
                    isOn: model.ticked.contains(kind) && total.count > 0, isEmpty: model.fan(kind).isEmpty,
                    identifier: "cleanup.\(kind.rawValue)",

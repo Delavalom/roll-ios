@@ -20,7 +20,8 @@ How each cleanup marks many photos at once. Every flow ends in the same last che
 - `PickBar` says how many free cleanups are left (docs/data-rules/free-limit.md). Unlocking Roll Pro from the done screen
   plans what was held back right there.
 - "Try with 10 first" shows for more than 20 photos (`CommitPlan.trial`). `DeleteSummary` has the last check's words.
-- Clean up never marks a photo kept month by month or on On this day either (`KeptPhotos.loadForMarking`).
+- Clean up's old screenshots and very blurry photos never include one kept month by month or on On this day either
+  (`KeptPhotos.loadForMarking`). Sets don't look at keeps from other piles: an extra copy can go because another stays.
 - A photo kept in the Screenshots or Blurry pile isn't in that kind's grid or on the checklist, and a photo edited since it
   was analysed is in no set. The last check makes the sets again,
   so one edited after it was marked stays (`CommitPlanner.load(copies:)`).

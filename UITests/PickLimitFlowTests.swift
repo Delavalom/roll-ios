@@ -54,12 +54,12 @@ final class PickLimitFlowTests: XCTestCase {
     XCTAssertTrue(notice.label.contains("\(held) of these need Roll Pro"), notice.label)
     shot("pick-limit-1-grid-\(free)")
 
-    pick.tap()
+    tapMiddle(pick)
     let apply = app.buttons["commit.apply"], stop = app.buttons["commit.stop"]
     if tries {
       let trial = app.buttons["commit.try"]
       XCTAssertTrue(trial.waitForExistence(timeout: 20))
-      trial.tap()
+      tapMiddle(trial)
       try allowDelete()
       XCTAssertTrue(app.buttons["Looks good, delete the other \(free - 10)"].waitForExistence(timeout: 30))
       shot("pick-limit-2-tried-\(free)")
@@ -68,7 +68,7 @@ final class PickLimitFlowTests: XCTestCase {
       XCTAssertEqual(number(in: apply.label), free, apply.label)
     }
     waitUntil { apply.isEnabled }
-    apply.tap()
+    tapMiddle(apply)
     try allowDelete()
     XCTAssertTrue(app.staticTexts["Deleted \(free)"].waitForExistence(timeout: 30))
     let heldBack = app.buttons["commit.heldBack"]
@@ -86,12 +86,17 @@ final class PickLimitFlowTests: XCTestCase {
     XCTAssertFalse(stop.exists)
     XCTAssertFalse(app.buttons["commit.try"].exists)
     shot("pick-limit-4-rest-\(free)")
-    apply.tap()
+    tapMiddle(apply)
     try allowDelete()
     XCTAssertTrue(app.staticTexts["Deleted \(all)"].waitForExistence(timeout: 30), "the report forgot an earlier run")
     XCTAssertFalse(heldBack.exists)
     app.buttons["Done"].tap()
     XCTAssertTrue(app.staticTexts["Nothing left here"].waitForExistence(timeout: 10), "deleted photos stayed on the grid")
+  }
+
+  /// By coordinates: XCTest's own tap sometimes picks the corner outside the button's capsule.
+  @MainActor private func tapMiddle(_ button: XCUIElement) {
+    button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
   }
 
   @MainActor private func allowDelete() throws {
