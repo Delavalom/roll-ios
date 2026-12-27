@@ -34,7 +34,7 @@ run-device: gen
     [ -n "$udid" ] || { echo "no connected physical iPhone found" >&2; exit 1; }
     xcodebuild -scheme Roll -destination "id=$udid" build
 
-# Exit 1 is a finding, exit 2 means the check couldn't run (never a pass). Not in CI: its app build needs the GH_PAT secret.
+# Exit 1 is a finding, exit 2 means the check couldn't run (never a pass). Not in CI: it needs a second, Release build of the app.
 # Checks a Release build (unsigned) has no DEBUG-only QA or UI-test code; run before every TestFlight upload.
 release-check: gen
     bash scripts/check_release_no_qa.sh

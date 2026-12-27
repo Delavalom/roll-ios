@@ -89,21 +89,30 @@ enum Fixtures {
       }
     }
     let sampleRate = 44_100, chunk = 1024
-    var audioFrames = 0
+    let audioLimit = seconds * sampleRate
+    var audioFrames = 0, audioFinished = false
     // Appends audio without ever blocking: the writer only accepts audio that isn't far ahead of the video,
-    // so waiting here (instead of pumping from the video wait loop) can deadlock.
-    func pumpAudio(upTo limit: Int) throws {
-      guard let audioInput else { return }
-      while audioFrames < limit, audioInput.isReadyForMoreMediaData {
+    // so waiting here (instead of pumping from the video wait loop) can deadlock. The input is marked finished with
+    // its last buffer: until then the writer holds video back for audio that never comes.
+    func pumpAudio() throws {
+      guard let audioInput, !audioFinished else { return }
+      while audioFrames < audioLimit, audioInput.isReadyForMoreMediaData {
         audioInput.append(try sineBuffer(startFrame: audioFrames, frames: chunk, rate: sampleRate))
         audioFrames += chunk
       }
+      if audioFrames >= audioLimit { audioInput.markAsFinished(); audioFinished = true }
+    }
+    // A stuck writer fails the test instead of hanging the whole run.
+    func pause(since start: ContinuousClock.Instant) async throws {
+      guard ContinuousClock.now - start < .seconds(60) else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
+      try await Task.sleep(for: .milliseconds(2))
     }
     for n in 0..<(seconds * fps) {
       // The writer holds back video until audio has caught up to it, so while waiting, feed audio as far as it will go.
+      let start = ContinuousClock.now
       while !input.isReadyForMoreMediaData {
-        try pumpAudio(upTo: seconds * sampleRate)
-        try await Task.sleep(for: .milliseconds(2))
+        try pumpAudio()
+        try await pause(since: start)
       }
       var pb: CVPixelBuffer?
       CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &pb)
@@ -119,11 +128,11 @@ enum Fixtures {
       }
     }
     input.markAsFinished()
-    while audioInput != nil, audioFrames < seconds * sampleRate {
-      try pumpAudio(upTo: seconds * sampleRate)
-      try await Task.sleep(for: .milliseconds(2))
+    let start = ContinuousClock.now
+    while audioInput != nil, !audioFinished {
+      try pumpAudio()
+      try await pause(since: start)
     }
-    audioInput?.markAsFinished()
     await writer.finishWriting()
     guard writer.status == .completed else { throw writer.error ?? CocoaError(.fileWriteUnknown) }
   }

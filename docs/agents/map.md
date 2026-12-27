@@ -117,7 +117,7 @@ scripts/                  seed_sim.sh + make_seed_media.py (Roll-QA), gen_status
                           -QARestock), check_release_no_qa.sh (`just release-check`: no DEBUG QA code in
                           Release; run before TestFlight), eval/ (pile-eval: evals/piles.json, proxy-labelled queries,
                           against a private copy of a library's Store + index; docs/investigations/2026-10-29-pile-eval.md)
-.github/workflows/ci.yml  manual-only CI (see Start here)
+.github/workflows/ci.yml  CI on pull requests and main (see Start here)
 docs/                     release/README.md (what shipped), MILESTONES.md, decisions/ (ADRs), superpowers/ (spec, plan), legal/ (privacy policy and terms:
                           the source of truth for the site)
 site/                     https://roll.delavalom.com (Cloudflare Worker roll-site, `cd site && mise exec -- wrangler deploy`;
