@@ -72,7 +72,7 @@ struct CommitSheet: View {
         onClose?(model.report)
         model.closed()
       }
-      .sheet(isPresented: $showingPaywall, onDismiss: { Task { await model.load() } }) {
+      .sheet(isPresented: $showingPaywall, onDismiss: { Task { await model.paywallClosed() } }) {
         PaywallView(provider: app.entitlements, pitch: app.home.paywallPitch) { showingPaywall = false }
       }
     }
@@ -82,7 +82,7 @@ struct CommitSheet: View {
 
   private var title: String {
     switch model.phase {
-    case .tried: return "First \(model.tried.deleted.count) done"
+    case .tried: return "First \(model.tried.count) done"
     case .done: return "All done"
     case .cancelled, .stopped: return "Stopped"
     default: break
@@ -135,7 +135,7 @@ struct CommitSheet: View {
     case .ready, .applying:
       planRows
     case .tried:
-      TriedRows(ids: model.tried.deleted, remaining: model.plan.deletes.count)
+      TriedRows(ids: model.tried, remaining: model.plan.deletes.count)
       QuotaRow(blocked: model.plan.blockedByQuota, keepsQueue: model.keepsQueue) { showingPaywall = true }
     case .done(let report):
       reportRows(report)
@@ -209,6 +209,7 @@ struct CommitSheet: View {
       let tidied = CommitModel.refusals(in: report).isEmpty
       Outcome(ring: tidied, title: tidied ? "Queue tidied up" : "Nothing was squished", message: nil)
     }
+    heldBackRow
     if !report.squished.isEmpty {
       Block(label: "Saved per item") {
         RollGroup {
@@ -256,6 +257,13 @@ struct CommitSheet: View {
     return lines
   }
 
+  @ViewBuilder private var heldBackRow: some View {
+    if model.heldBack > 0 {
+      HeldBackNotice(count: model.heldBack, staysQueued: model.keepsQueue, wouldBe: model.picks == nil ? "squished" : "deleted",
+                     isPro: model.isPro) { showingPaywall = true }
+    }
+  }
+
   @ViewBuilder private func skippedRows(_ report: CommitReport) -> some View {
     if !report.squishSkipped.isEmpty {
       NoteCard(symbol: "square.on.square",
@@ -279,16 +287,10 @@ struct CommitSheet: View {
             message: model.picks != nil ? "Your picks are still there. Declined changes don't count toward the free limit."
               : model.keepsQueue ? "Your queue is still here. Declined changes don't count toward the free limit."
               : "Declined changes don't count toward the free limit.")
-    let applied = appliedLines(report, savings: false)
-    if !applied.isEmpty {
-      Block(label: "Done before that") {
-        RollGroup {
-          ForEach(applied) { line in LineRow(symbol: line.symbol, text: line.text, emphasized: true) }
-        }
-      }
-    }
+    beforeRows("Applied before that", report)
     pendingRows(report)
     leftoverRows(report)
+    heldBackRow
   }
 
   /// A change failed partway: what was applied, what wasn't, and the copies waiting next to their originals.
@@ -314,18 +316,23 @@ struct CommitSheet: View {
       .fixedSize(horizontal: false, vertical: true)
     }
     if reason == .needsFullAccess { FullAccessNotice() }
+    beforeRows("Applied before it stopped", report)
+    pendingRows(report)
+    refusalRows(CommitModel.refusals(in: report))
+    skippedRows(report)
+    leftoverRows(report)
+    heldBackRow
+  }
+
+  @ViewBuilder private func beforeRows(_ label: String, _ report: CommitReport) -> some View {
     let applied = appliedLines(report, savings: false)
     if !applied.isEmpty {
-      Block(label: "Applied before it stopped") {
+      Block(label: label) {
         RollGroup {
           ForEach(applied) { line in LineRow(symbol: line.symbol, text: line.text, emphasized: true) }
         }
       }
     }
-    pendingRows(report)
-    refusalRows(CommitModel.refusals(in: report))
-    skippedRows(report)
-    leftoverRows(report)
   }
 
   @ViewBuilder private func pendingRows(_ report: CommitReport) -> some View {

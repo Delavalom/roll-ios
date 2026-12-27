@@ -48,7 +48,8 @@ Roll keeps its working data in the app's own private storage on your iPhone:
 - a record of your squishes (which item, which copy, when, and both file sizes), so an interrupted squish can be
   finished or undone and Roll doesn't offer to squish its own copies. Until about 30 days after a squish is done, it
   also holds the dates, place and albums of both, used to check the copy against the original;
-- a count of the cleanups you have used on the free tier;
+- a count of the cleanups you have used on the free tier, and running totals of how many items and about how much
+  space you have cleared;
 - how many days in a row you went through "On this day";
 - while the "On this day" widget is on your Home Screen, small copies of up to 7 photos you marked as favorites (one per
   day, for the days ahead), with how many photos each day has and their years. They are removed the next time you open

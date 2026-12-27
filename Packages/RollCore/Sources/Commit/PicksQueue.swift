@@ -5,7 +5,7 @@ import Store
 /// queued under one hidden system swipefile, so deleting them goes through `CommitPlanner` and `PhotoKitCommitter` like
 /// every other change. The screen holds the picks; this queue only carries them, and is emptied when the sheet closes.
 public enum PicksQueue {
-  public static let swipefileId = "__picks__"
+  public static let swipefileId = SheetQueues.picksId
 
   public static func swipefile(created: Double) -> SwipefileRecord {
     SwipefileRecord(id: swipefileId, name: "Picks", kind: .custom, prompts: [], action: .delete, created: created)

@@ -17,7 +17,10 @@ How each cleanup marks many photos at once. Every flow ends in the same last che
 - `DuplicateReview` stores what the user kept, under `__duplicates__` and `__similar__`.
 - `CommitPlanner.load` reads the queues and each set's kept shots from the Store. One live shot of every set stays
   (docs/data-rules/last-copy.md).
+- `PickBar` says how many free cleanups are left (docs/data-rules/free-limit.md). Unlocking Roll Pro from the done screen
+  plans what was held back right there.
 - "Try with 10 first" shows for more than 20 photos (`CommitPlan.trial`). `DeleteSummary` has the last check's words.
+- Clean up never marks a photo kept month by month or on On this day either (`KeptPhotos.loadForMarking`).
 - A photo kept in the Screenshots or Blurry pile isn't in that kind's grid or on the checklist, and a photo edited since it
   was analysed is in no set. The last check makes the sets again,
   so one edited after it was marked stays (`CommitPlanner.load(copies:)`).
@@ -28,4 +31,4 @@ How each cleanup marks many photos at once. Every flow ends in the same last che
 
 Tests: `PicksQueueTests`, `DeleteSummaryTests`, `CommitQueueTests` (CommitTests), `SetPicksTests` (OverviewTests),
 `FindSelectionTests` (RankingTests), and `PickFlowTests` (UI, simulator only: it deletes; `-UITestUnlockPro` lifts the
-free limit).
+free limit), and `PickLimitFlowTests` with the limit on.

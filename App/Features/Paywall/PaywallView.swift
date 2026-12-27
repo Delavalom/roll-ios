@@ -107,7 +107,7 @@ struct PaywallView: View {
       RollRow(symbol: "text.magnifyingglass", title: "Describe it, Roll finds it",
               detail: "On-device AI finds screenshots, memes, blurry photos and more.")
       RollRow(symbol: "hand.draw", title: "Unlimited cleanups",
-              detail: "Delete, move to albums and squish as much as you like. The first 50 are free.")
+              detail: "Delete and squish as much as you like. The first 50 are free. Adding to albums always is.")
       RollRow(symbol: "lock.shield", title: "Never leaves your phone",
               detail: "Your photos are analyzed on your iPhone. Nothing about them leaves your phone.")
       RollRow(symbol: "checkmark.seal", title: "Pay once, keep it",

@@ -218,7 +218,7 @@ public struct SquishNotice: Sendable, Equatable {
 /// The Squish screen queues its selection under the hidden system swipefile `__squish__`, so applying it goes through
 /// `CommitPlanner` and `PhotoKitCommitter` like every other change (quota, Store bookkeeping, one prompt).
 public enum SquishQueue {
-  public static let swipefileId = "__squish__"
+  public static let swipefileId = SheetQueues.squishId
 
   public static func swipefile(created: Double) -> SwipefileRecord {
     SwipefileRecord(id: swipefileId, name: "Squish", kind: .custom, prompts: [], action: .squish, created: created)

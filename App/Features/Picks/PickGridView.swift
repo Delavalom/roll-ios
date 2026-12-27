@@ -129,7 +129,7 @@ struct PickGridScreen: View {
             .accessibilityIdentifier("picks.done")
         }
       } else {
-        PickBar(count: model.selection.count, bytes: model.pickedBytes, unit: model.unit) {
+        PickBar(ids: model.picked, bytes: model.pickedBytes, unit: model.unit) {
           request = DeleteRequest(picks: model.picked)
         }
       }

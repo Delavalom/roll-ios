@@ -42,6 +42,8 @@ App/                      RollApp (registers IndexScheduler, builds AppModel), R
   Entitlements.swift      @Observable @MainActor RevenueCat wrapper (the only RevenueCat import): isPro, offerings,
                           purchase, restore; conforms to ProStatus and PurchaseProvider
   Features/Paywall/       PaywallView + PaywallModel over PurchaseProvider (MockPurchaseProvider for previews)
+  Features/Months/        MonthsModel (every month with its count and what's left, the one to offer), Home's card, the list by
+                          year, one month's screen (SwipeReviewView + MonthDeck + SwipeRun: "N to go", done, next month)
 Widget/                   RollWidget extension ("On this day", small and medium): links only OnThisDay and reads the snapshot in
                           the App Group container; no database, Photos access or network. Taps open roll://on-this-day
 Packages/RollCore/        Local SwiftPM package; one target per module
@@ -66,7 +68,7 @@ Packages/RollCore/        Local SwiftPM package; one target per module
                           events, saved searches; v12: assetTag + assetTagRead scene labels, Repositories+Tags; RankingChanges
                           counts tag writes apart as tagGeneration), records, Repositories, VectorStore (actor over EmbeddingIndex),
                           squishJournal, squishRefusal (remembered run-time refusals; hold while asset.modified is unchanged)
-  Entitlements/           FreeQuota (policy only; the counter is Repositories.consumeCounter; `countsAlbumAdds` is THE
+  Entitlements/           FreeQuota (policy only; the counter is Repositories.consumeCounter; FreeAllowance: what the card stack says about it; `countsAlbumAdds` is THE
                           switch for whether album adds spend free items, false today), ProStatus protocol
   Commit/                 CommitPlanner (pure; `protecting:` keeps one shot of a duplicate group), PhotoKitCommitter
                           (deletes in chunks of 500, albums, squishes via the SquishRunner seam; records with
@@ -82,6 +84,7 @@ Packages/RollCore/        Local SwiftPM package; one target per module
   Overview/               CleanupSummary/CleanupScanner (Home categories, duplicate groups minus keepers, freeable total:
                           deletions at full size + big videos at SquishPlanner.offer savings; journaled copies and
                           open squishes excluded; groups() reads feature prints, scan(groups:) the slim rows),
+                          Months + MonthDeck (MonthKey, dates only, no model; queues __months__; a kept photo stays decided),
                           OnThisDay + OnThisDayDeck (dates only, no model; queues __onthisday__; keeps return after 180 days),
                           DuplicateReview (kept shots under __duplicates__ / __similar__), SetPicks, SystemSwipefile (hidden "__" swipefiles),
                           RatingAsk (when the done screen may ask for a rating; App/Shared/RatingAsker keeps the last ask),
@@ -103,8 +106,8 @@ Packages/RollCore/        Local SwiftPM package; one target per module
 UITests/                  SmokeTests: launch, and the seeded flow (onboarding → taste scan → Screenshots → swipe 5 →
                           apply → system delete alert → count drops by 5); PaywallTests: the one-time price, terms and
                           links (local price, no key; the Test Store offering only with `TEST_RUNNER_ROLL_TEST_STORE=1`); OnboardingPitchTests: the paywall repeats the taste scan's number; FindFlowTests: search → Make album (deletes nothing), plus a tour with -UITestNoRefusal (the stub embedder never clears the nothing-found test). DEBUG launch args -UITestStubEmbedder,
-                          -UITestSkipPaywall, -UITestLocalPlan, -UITestResetState (keeps the squish journal while a squish is open),
-                          -UITestOpen paywall|squish, -UITestTab, -UITestUnlockPro. DeviceQATests: device QA (docs/qa/); -QAAlbum runs
+                          -UITestSkipPaywall, -UITestLocalPlan, -UITestFreeLeft <n>, -UITestUnlockPro, -UITestResetState (keeps the squish
+                          journal while a squish is open), -UITestOpen paywall|squish, -UITestTab. DeviceQATests: device QA (docs/qa/); -QAAlbum runs
                           use their own database under Application Support/qa
 Roll.storekit             Local StoreKit config (roll_pro_lifetime, $14.99 once). The Run action of the Roll scheme only (project.yml), so it applies
                           when Xcode runs the app (Cmd-R); simctl launches, `xcodebuild test`, Release and archives

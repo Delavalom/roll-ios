@@ -1,3 +1,4 @@
+import Entitlements
 import Foundation
 import Library
 import Observation
@@ -34,6 +35,9 @@ final class SwipeReviewModel {
   /// The images of the top cards (prefetched, cancelled when swiped away).
   let images: CardImages
   private(set) var queued = CategoryTotal.zero
+  /// The free limit as this pile meets it. Nil with Roll Pro, and for an album pile (album adds are free).
+  var allowance: FreeAllowance? { app.entitlements.isPro || swipefile.action == .album ? nil : measured }
+  private var measured: FreeAllowance?
   private(set) var looksDone = false
   private(set) var canUndo = false
   /// This session's swipes, oldest first (undo takes the last one off): the learning sticker reads them.
@@ -51,7 +55,7 @@ final class SwipeReviewModel {
   @ObservationIgnored private var unsaved: Set<String> = []
   @ObservationIgnored private var exhausted = false
   /// Cards skipped because they couldn't be shown: kept out of this session's refills.
-  @ObservationIgnored private var skipped: Set<String> = []
+  private var skipped: Set<String> = []
   /// Swipes are stored in order, one after another.
   @ObservationIgnored private var pending: Task<Void, Never>?
 
@@ -83,12 +87,15 @@ final class SwipeReviewModel {
     queued.bytes > 0 ? "\(queued.count.formatted()) queued · \(ByteFormat.about(queued.bytes))" : "\(queued.count.formatted()) queued"
   }
 
+  /// Cards skipped because they couldn't be shown.
+  var passedOver: Int { skipped.count }
+
   private var deck: (any SwipeDeck)? { fixedDeck ?? app.deck(for: swipefile) }
 
   /// Whether swipes here train the pile: the engine is attached and the pile ranks by its photos (not by size, and
   /// not on the signal deck). Training itself starts once the pile has enough decisions (`SwipefileEngine`).
   var learns: Bool {
-    guard let deck, !(deck is SignalDeck), !(deck is OnThisDayDeck) else { return false }
+    guard let deck, !(deck is SignalDeck), !(deck is OnThisDayDeck), !(deck is MonthDeck) else { return false }
     return Preset(swipefile: swipefile)?.ranksByBytes != true
   }
 
@@ -119,7 +126,7 @@ final class SwipeReviewModel {
       return
     }
     do {
-      cards = try await deck.candidates(for: swipefile, limit: Self.batch, excluding: [])
+      cards = try await deck.candidates(for: swipefile, limit: Self.batch, excluding: skipped)
       exhausted = cards.count < Self.batch
       looksDone = try await deck.isLikelyExhausted(swipefileId: swipefile.id)
       state = .ready
@@ -269,6 +276,7 @@ final class SwipeReviewModel {
   }
 
   private func refreshQueued() async {
+    if let now = try? await app.quota.allowance(for: [swipefile.id]) { measured = now }
     guard let decisions = try? await app.repositories.queued(for: swipefile.id),
           let records = try? await app.repositories.assets(ids: decisions.map(\.assetId)) else { return }
     let live = records.filter { !$0.deleted }

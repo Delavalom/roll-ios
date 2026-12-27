@@ -44,16 +44,19 @@ struct DeleteTick: View {
   }
 }
 
-/// "Delete 1,716 copies · about 5.2 GB", or "Nothing picked yet". Ink: ember comes on the last check.
+/// "Delete 1,716 copies · about 5.2 GB", or "Nothing picked yet". Ink: ember comes on the last check. Above it, how many
+/// free cleanups are left (docs/data-rules/free-limit.md).
 struct PickBar: View {
-  let count: Int
+  let ids: [String]
   let bytes: Int64
   /// "copy"/"copies", "photo"/"photos".
   let unit: (one: String, many: String)
   let action: () -> Void
 
   var body: some View {
+    let count = ids.count
     BottomBar {
+      FreeLimitLine(picked: Set(ids), queue: PicksQueue.swipefileId)
       Button(action: action) {
         VStack(spacing: 1) {
           Text(count == 0 ? "Nothing picked yet" : "Delete \(count.formatted()) \(count == 1 ? unit.one : unit.many)")
@@ -79,7 +82,7 @@ struct BottomBar<Content: View>: View {
   @ViewBuilder let content: Content
 
   var body: some View {
-    VStack(spacing: 0) { content }
+    VStack(spacing: Roll.Space.xs) { content }
       .padding(.horizontal, Roll.Space.page)
       .padding(.top, Roll.Space.l)
       .padding(.bottom, Roll.Space.xs)

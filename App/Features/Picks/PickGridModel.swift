@@ -125,7 +125,7 @@ final class PickGridModel {
           Preset.screenshots.candidateFilter($0) && !kept.contains($0.id, in: .screenshots)
         }
       case .cleanUp(let kind):
-        let all = try await app.repositories.liveAssetsSlim(), kept = try await KeptPhotos.load(app.repositories)
+        let all = try await app.repositories.liveAssetsSlim(), kept = try await KeptPhotos.loadForMarking(app.repositories)
         found = kind == .veryBlurry ? CleanUpKind.veryBlurry(all, kept: kept) : CleanUpKind.oldScreenshots(all, kept: kept)
       case .matches(let sections):
         found = try await app.repositories.assets(ids: sections.flatMap(\.ids)).filter { !$0.deleted }

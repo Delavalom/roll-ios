@@ -24,14 +24,14 @@ private struct DuplicateSetsScreen: View {
   @State private var request: DeleteRequest?
 
   var body: some View {
-    let total = model.picks.totals(of: model.marked)
+    let marked = model.marked
+    let total = model.picks.totals(of: marked)
     SetsPage(model: model) {
       SetsList(model: model, sets: model.picks.sets, trust: "Every set keeps one photo. Tap a copy to keep it too.")
     }
     .safeAreaInset(edge: .bottom) {
       if !model.picks.sets.isEmpty {
-        PickBar(count: total.count, bytes: total.bytes, unit: ("copy", "copies")) {
-          let marked = model.marked
+        PickBar(ids: marked, bytes: total.bytes, unit: ("copy", "copies")) {
           request = DeleteRequest(picks: marked, stays: "One photo of every set stays.", copies: Set(marked))
         }
       }
@@ -47,12 +47,12 @@ private struct SimilarDaysScreen: View {
   @State private var inside: DayRoute?
 
   var body: some View {
-    let total = model.picks.totals(of: model.marked)
+    let marked = model.marked
+    let total = model.picks.totals(of: marked)
     SetsPage(model: model) { DaysList(model: model, look: { inside = DayRoute(id: $0.id) }) }
       .safeAreaInset(edge: .bottom) {
         if !model.days.isEmpty {
-          PickBar(count: total.count, bytes: total.bytes, unit: ("shot", "shots")) {
-            let marked = model.marked
+          PickBar(ids: marked, bytes: total.bytes, unit: ("shot", "shots")) {
             request = DeleteRequest(picks: marked, stays: "The best shot of every set stays.", copies: Set(marked))
           }
         }

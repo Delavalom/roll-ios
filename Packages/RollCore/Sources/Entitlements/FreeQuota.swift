@@ -20,7 +20,7 @@ public struct FreeQuota: Sendable {
   public static let countsAlbumAdds = false
   private static let key = "freeUsed"
 
-  private let repositories: Repositories
+  let repositories: Repositories
 
   public init(_ database: AppDatabase) {
     self.repositories = Repositories(database)

@@ -24,6 +24,17 @@ public struct KeptPhotos: Sendable, Equatable {
     }
     return kept
   }
+
+  /// For a screen that marks photos by itself (Clean up): also what was kept going month by month or on On this day.
+  /// Those are about the photo, not a category, so Home still counts it, but Roll never picks it to delete.
+  public static func loadForMarking(_ repositories: Repositories) async throws -> KeptPhotos {
+    var kept = try await load(repositories)
+    for id in [SystemSwipefile.monthsId, SystemSwipefile.onThisDayId] {
+      let ids = try await repositories.keptIDs(swipefileId: id)
+      for (category, _) in piles { kept.ids[category, default: []].formUnion(ids) }
+    }
+    return kept
+  }
 }
 
 /// A cleanup candidate and what taking it frees: a deletion's full size, or a big video's squish savings, which count

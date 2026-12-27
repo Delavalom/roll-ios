@@ -120,6 +120,13 @@ extension Entitlements: PurchaseProvider {
   }
 
   func purchase(_ plan: PaywallPlan) async throws -> Bool {
+    #if DEBUG
+    // The local plan "buys" too, so a UI test can go on as Roll Pro. Nothing is charged and nothing is remembered.
+    if !isConfigured, ProcessInfo.processInfo.arguments.contains("-UITestLocalPlan") {
+      isPro = true
+      return true
+    }
+    #endif
     guard let package = packages[plan.id] else { throw EntitlementsError.planUnavailable }
     return try await purchase(package) && isPro
   }

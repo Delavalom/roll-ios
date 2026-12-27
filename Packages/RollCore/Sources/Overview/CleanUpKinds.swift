@@ -23,7 +23,7 @@ public enum CleanUpKind: String, CaseIterable, Sendable, Identifiable {
   public static let veryBlurryBelow = AssetRecord.blurryBelow / 2
 
   /// Screenshots taken more than a year before `now`, oldest first. Never a favorite, never one without a date, never one
-  /// the user kept in the Screenshots pile.
+  /// the user kept (`KeptPhotos.loadForMarking`).
   public static func oldScreenshots(_ records: [AssetRecord], kept: KeptPhotos, now: Date = Date(), calendar: Calendar = .current) -> [AssetRecord] {
     guard let limit = calendar.date(byAdding: .year, value: -1, to: now)?.timeIntervalSince1970 else { return [] }
     return records
@@ -34,7 +34,7 @@ public enum CleanUpKind: String, CaseIterable, Sendable, Identifiable {
       .sorted { ($0.created ?? 0, $0.id) < ($1.created ?? 0, $1.id) }
   }
 
-  /// The blurriest photos, worst first. Never a favorite, never one the user kept in the Blurry pile.
+  /// The blurriest photos, worst first. Never a favorite, never one the user kept.
   public static func veryBlurry(_ records: [AssetRecord], kept: KeptPhotos) -> [AssetRecord] {
     records
       .filter { r in

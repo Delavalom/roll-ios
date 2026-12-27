@@ -144,7 +144,7 @@ private struct CleanUpScreen: View {
     .toolbar(.hidden, for: .tabBar)
     .safeAreaInset(edge: .bottom) {
       if model.hasLoaded {
-        PickBar(count: chosen.ids.count, bytes: chosen.bytes, unit: ("photo", "photos")) {
+        PickBar(ids: chosen.ids, bytes: chosen.bytes, unit: ("photo", "photos")) {
           let sets = model.ticked.contains(.duplicates) || model.ticked.contains(.similarShots)
           request = DeleteRequest(picks: chosen.ids, stays: sets ? "One photo of every set stays." : nil, copies: model.copies)
         }
