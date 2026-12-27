@@ -6,7 +6,7 @@ Why: Squish's probe kept the size it read to itself. A one-minute video whose fi
 
 How a size becomes the file's (`asset.fileBytes` says it is; `Store/Repositories+FileSize.swift`):
 
-- **Big videos on this iPhone:** read with the format probe, also the ones Squish refuses (Dolby Vision). The rest (slow motion, not worth squishing, passed without a size) are read right after, for their size only (`SquishFormatScreen.sizeTheRest`).
+- **Big videos on this iPhone:** read with the format probe, also the ones Squish refuses (Dolby Vision). The rest (slow motion, not worth squishing, passed without a size) are read at the end of the same checks, for their size only (`SquishFormatScreen.sizeTheRest`).
 - **Copies a squish made:** from the squish journal.
 - **Everything else** is a guess from `SizeEstimator`: every other photo, videos guessed at 50 MB or less, and anything only in iCloud.
 

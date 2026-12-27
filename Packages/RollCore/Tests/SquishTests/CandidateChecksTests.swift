@@ -122,8 +122,9 @@ struct CandidateChecksTests {
     probe.release()
   }
 
-  /// Home hears about the formats before the other videos' sizes are read. Timeouts between answers don't skip that
-  /// part; three in a row (PhotoKit isn't answering) do.
+  /// Home hears about the formats before the other videos' sizes are read: slow motion only found on this iPhone in this
+  /// round, and a recording whose real size makes it worth offering, so its format is checked too. Timeouts between
+  /// answers don't skip that part; three in a row (PhotoKit isn't answering) do.
   @Test(arguments: [false, true]) func theOtherBigVideosSizesComeAfterTheFormats(silent: Bool) async throws {
     final class Sizes: VideoFormatProbing {
       let hung: Set<String>
@@ -145,22 +146,28 @@ struct CandidateChecksTests {
       v.estBytes -= Int64(i)
       return v
     }
-    videos.append(Self.video("slowmo"))
-    videos[6].subtypes = SquishCandidates.videoHighFrameRate
     for i in videos.indices { videos[i].originalLocal = true }
+    var slowmo = Self.video("slowmo"), recording = Self.video("recording")
+    slowmo.subtypes = SquishCandidates.videoHighFrameRate
+    (recording.pixelW, recording.pixelH, recording.duration, recording.estBytes) = (886, 1920, 100, 62_500_000)
+    #expect(SquishPlanner.offer(for: recording, keep4K: false) == nil)
+    videos += [slowmo, recording]
     try await repo.upsertAssets(videos)
     let probe = Sizes(hung: silent ? ["v0", "v1", "v2"] : ["v0", "v2", "v4"])
     let checks = CandidateChecks(
       repositories: repo,
-      locality: LocalityScanner(repositories: repo, checker: Checker(local: Set(videos.map(\.id))), timeout: .seconds(5)),
+      locality: LocalityScanner(repositories: repo, checker: Checker(local: Set(videos.map(\.id))), timeout: .seconds(5),
+                                calm: { true }),
       formats: SquishFormatScreen(probe: probe, repositories: repo, timeout: .seconds(1)))
     let outcome = await checks.run(homeCandidates: []) { probe.events.withLock { $0.append("home") } }
     let events = probe.events.withLock { $0 }
     if silent {
-      #expect(outcome?.formats.gaveUp == true && events == ["v0", "v1", "v2"])
+      #expect(outcome?.formats.gaveUp == true && events == ["v0", "v1", "v2", "home"], "home: where the originals are")
     } else {
-      #expect(outcome?.formats.timedOut == 3 && outcome?.formats.sized == 1)
-      #expect(events == ["v0", "v1", "v2", "v3", "v4", "v5", "home", "slowmo", "home"])
+      #expect(outcome?.formats.timedOut == 3 && outcome?.formats.sized == 2)
+      #expect(events == ["v0", "v1", "v2", "v3", "v4", "v5", "home", "home",
+                         "slowmo", "recording", "recording", "home"])
+      #expect(try await repo.passedVideoProbes() == ["v1", "v3", "v5", "recording"])
     }
     probe.release()
   }
