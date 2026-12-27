@@ -114,6 +114,10 @@ struct SquishTruthTests {
       active.withLock { $0.now -= 1 }
       return verdicts.withLock { $0[assetID] }
     }
+    /// A refused file still says its size.
+    func probe(for assetID: String) async -> VideoProbeResult? {
+      await verdict(for: assetID).map { VideoProbeResult(verdict: $0, bytes: $0 == .squishable ? nil : 160_000_000) }
+    }
   }
 
   @Test func dolbyVisionIsFoundBeforeSelectionAndLeftOutOfTheSavings() async throws {

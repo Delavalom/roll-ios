@@ -48,8 +48,7 @@ public enum SquishPlanner {
 
   /// - Parameters:
   ///   - excluding: ids Roll must not offer, typically `Repositories.journaledCopyIDs()` (copies Roll made itself).
-  ///   - videoFacts: what the format probe measured (`Repositories.videoProbeFacts()`); videos without facts are
-  ///     planned from the Store's estimate.
+  ///   - videoFacts: what the format probe found out (`Repositories.videoProbeFacts()`). Sizes are the records' own.
   public static func plan(records: [AssetRecord], keep4K: Bool, excluding: Set<String> = [],
                           videoFacts: [String: VideoProbeFacts] = [:]) -> [SquishPlanItem] {
     records.filter { !excluding.contains($0.id) }.compactMap { offer(for: $0, keep4K: keep4K, facts: videoFacts[$0.id]) }
@@ -57,7 +56,7 @@ public enum SquishPlanner {
 
   /// The per-item estimate behind `plan`: what squishing `record` would produce, or nil when Squish wouldn't offer
   /// it (not a candidate, or expected to save less than `minimumSavingsFraction`). Home sums these for big videos.
-  /// `facts` (a video's probe) replace the estimated size and frame rate with measured ones, and an HEVC source kept
+  /// `facts` (a video's probe) bring its real frame rate, and an HEVC source kept
   /// at its own size is planned at `SquishCandidates.hevcReencodeBitsPerPixel`.
   public static func offer(for record: AssetRecord, keep4K: Bool, facts: VideoProbeFacts? = nil) -> SquishPlanItem? {
     item(for: record, keep4K: keep4K, facts: facts).flatMap { $0.savingsFraction >= minimumSavingsFraction ? $0 : nil }
@@ -70,7 +69,7 @@ public enum SquishPlanner {
       return SquishPlanItem(assetID: r.id, kind: .photo, estimatedBytes: r.estBytes,
                             estimatedOutputBytes: Int64(Double(r.estBytes) * ratio), downscale: nil)
     }
-    let bytes = SquishCandidates.sourceBytes(r, facts: facts)
+    let bytes = r.estBytes
     guard let seconds = r.duration, seconds > 0, bytes > 0 else { return nil }
     let down = Downscale.forSource(w: r.pixelW ?? 0, h: r.pixelH ?? 0, keep4K: keep4K)
     let sourceBitrate = Double(bytes) * 8 / seconds

@@ -21,6 +21,7 @@ extension Repositories {
   static let forgottenColumns = [
     "created", "pixelW", "pixelH", "duration", "burstId", "uti", "modified", "edited", "lat", "lon", "eventId",
     "blur", "aesthetic", "isUtility", "sensitive", "phash", "featurePrint", "source", "previewSide", "originalLocal",
+    "fileBytes",
   ].map { ForgottenColumn(name: $0, reset: "NULL") } + [
     "subtypes", "isFavorite", "estBytes", "cloudOnly", "signalsDone", "attempts", "locationChecked",
   ].map { ForgottenColumn(name: $0, reset: "0") }

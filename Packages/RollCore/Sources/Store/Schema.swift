@@ -210,6 +210,20 @@ public enum Schema {
       try db.execute(sql: "ALTER TABLE asset ADD COLUMN edited REAL")
     }
 
+    // v14: `asset.fileBytes`, the size read from the original file (`Repositories+FileSize`). The probe kept the size it
+    // read to itself, so a video's card and the plan to squish it disagreed; now both read `estBytes`, and the probe's
+    // copy goes. Sizes already read, by the probe or by a squish, are carried over.
+    migrator.registerMigration("v14") { db in
+      try db.execute(sql: """
+        ALTER TABLE asset ADD COLUMN fileBytes INTEGER;
+        UPDATE asset SET fileBytes = p.bytes, estBytes = p.bytes FROM videoProbe p
+          WHERE p.assetId = asset.id AND asset.deleted = 0 AND p.bytes > 0;
+        UPDATE asset SET fileBytes = j.newBytes, estBytes = j.newBytes FROM squishJournal j
+          WHERE asset.id = j.newAssetID AND j.state != 'discarded' AND j.newBytes > 0 AND asset.deleted = 0;
+        ALTER TABLE videoProbe DROP COLUMN bytes;
+        """)
+    }
+
     return migrator
   }
 

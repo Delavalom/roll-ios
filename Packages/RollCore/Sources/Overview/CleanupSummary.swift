@@ -97,7 +97,7 @@ public struct DuplicateGroup: Sendable, Equatable, Identifiable {
 /// What Home shows: per-category counts and sizes, the duplicate groups, and the queue.
 public struct CleanupSummary: Sendable, Equatable {
   public var totals: [CleanupCategory: CategoryTotal] = [:]
-  /// Ordered like `DuplicateGrouper`'s output: most bytes first.
+  /// Most bytes first, by the members' sizes as they are now.
   public var groups: [DuplicateGroup] = []
   /// About how much Home's cleanups free, each asset counted once: deleting duplicates and similar shots (all but
   /// keepers), screenshots and blurry shots at their full size, plus squishing big videos at their estimated savings
@@ -142,7 +142,7 @@ public struct CleanupSummary: Sendable, Equatable {
   /// probe (`Repositories.passedVideoProbes`): any other video adds no squish savings, on this iPhone or in iCloud (it
   /// may be Dolby Vision); it still counts in full when it's a deletion candidate. nil treats every video as probed
   /// (pure tests and previews only; `CleanupScanner` always passes the Store's set). `videoFacts`
-  /// (`Repositories.videoProbeFacts`) plan probed videos by what their file measured, so an already compact one adds
+  /// (`Repositories.videoProbeFacts`) say what the probe found out, so an already compact one adds
   /// no squish savings. `kept` photos leave their own category (and, unless something else offers them, the headline).
   public static func make(records: [AssetRecord], groups rawGroups: [[String]],
                           pictures: [String: GroupedLibrary.Picture] = [:], queuedAssetIds: [String] = [],
@@ -165,6 +165,7 @@ public struct CleanupSummary: Sendable, Equatable {
     }
 
     var others: [DuplicateGroup.Kind: [AssetRecord]] = [:]
+    var sizes: [String: Int64] = [:]  // group id → its members' bytes
     for raw in rawGroups {
       let members = raw.compactMap { byId[$0] }.filter { member in
         member.groupable && (pictures[member.id].map { $0 == GroupedLibrary.Picture(member) } ?? true)
@@ -176,8 +177,14 @@ public struct CleanupSummary: Sendable, Equatable {
       let kind = kind(keeper: keeper, others: rest)
       summary.groups.append(DuplicateGroup(id: members[0].id, members: members.map(\.id), keeper: keeperId, kind: kind,
                                            reclaimableBytes: rest.reduce(0) { $0 + $1.estBytes }))
+      sizes[members[0].id] = members.reduce(0) { $0 + $1.estBytes }
       others[kind, default: []] += rest
       freeable.formUnion(rest.map(\.id))
+    }
+    summary.groups.sort { a, b in
+      let (x, y) = (sizes[a.id] ?? 0, sizes[b.id] ?? 0)
+      if x != y { return x > y }
+      return a.members.count != b.members.count ? a.members.count > b.members.count : a.id < b.id
     }
     summary.totals[.duplicates] = total(others[.duplicates] ?? [])
     summary.totals[.similarShots] = total(others[.similarShots] ?? [])

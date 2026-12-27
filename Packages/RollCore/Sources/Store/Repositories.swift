@@ -22,7 +22,7 @@ public struct Repositories: Sendable {
   ]
   static let allColumns = ["id"] + libraryColumns + [
     "cloudOnly", "embedded", "signalsDone", "blur", "aesthetic", "isUtility", "sensitive", "phash", "featurePrint", "deleted",
-    "deletedAt", "attempts", "source", "previewSide", "originalLocal", "eventId",
+    "deletedAt", "attempts", "source", "previewSide", "originalLocal", "eventId", "fileBytes",
   ]
 
   /// Overwrites whole rows (inserting missing ones), including `deleted`. For fixtures only:
@@ -126,11 +126,11 @@ public struct Repositories: Sendable {
   }
 
   /// Stores looked-up file types ("" when the library reported none, so it isn't asked again) and the size estimates
-  /// that follow from them. Nothing else changes.
+  /// that follow from them (a size read from the file stays). Nothing else changes.
   public func updateTypes(_ updates: [(id: String, uti: String, estBytes: Int64)]) async throws {
     guard !updates.isEmpty else { return }
     try await database.writer.write { db in
-      let statement = try db.cachedStatement(sql: "UPDATE asset SET uti = ?, estBytes = ? WHERE id = ?")
+      let statement = try db.cachedStatement(sql: "UPDATE asset SET uti = ?, estBytes = COALESCE(fileBytes, ?) WHERE id = ?")
       for u in updates { try statement.execute(arguments: [u.uti, u.estBytes, u.id]) }
     }
   }

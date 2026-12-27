@@ -16,17 +16,21 @@ private let MB: Int64 = 1_000_000
 /// those: an HEVC video that's already about as compact as Squish would make it isn't offered ("Already compact
 /// (HEVC)"), while 4K → 1080p downscales, high-bitrate HEVC and H.264 still are.
 struct EfficientVideoTests {
-  /// A local 1080p (or `w`x`h`) video sized by the bitrate table, as the indexer stores it.
-  static func video(_ id: String, seconds: Double = 10.32, w: Int = 1920, h: Int = 1080) -> AssetRecord {
+  /// A local 1080p (or `w`x`h`) video sized by the bitrate table, as the indexer stores it, or by its file at `mbps`,
+  /// as the probe leaves it.
+  static func video(_ id: String, seconds: Double = 10.32, w: Int = 1920, h: Int = 1080,
+                    mbps: Double? = nil) -> AssetRecord {
     let table = Double(SizeEstimator.videoBitrate(pixelW: w, pixelH: h, fps: 30))
+    let read = mbps.map { size(mbps: $0, seconds: seconds) }
     return AssetRecord(id: id, mediaType: 2, subtypes: 0, pixelW: w, pixelH: h, duration: seconds,
-                       estBytes: Int64(seconds * table / 8), signalsDone: true, source: .full, originalLocal: true)
+                       estBytes: read ?? Int64(seconds * table / 8), signalsDone: true, source: .full,
+                       originalLocal: true, fileBytes: read)
   }
 
-  /// The facts a probe reports for a file of `codec` at `mbps` over `seconds`.
-  static func facts(_ codec: String, mbps: Double, seconds: Double = 10.32, fps: Double = 30) -> VideoProbeFacts {
-    VideoProbeFacts(codec: codec, bytes: Int64(seconds * mbps * 1_000_000 / 8), fps: fps)
-  }
+  static func size(mbps: Double, seconds: Double = 10.32) -> Int64 { Int64(seconds * mbps * 1_000_000 / 8) }
+
+  /// What a probe says about a file of `codec`.
+  static func facts(_ codec: String, fps: Double = 30) -> VideoProbeFacts { VideoProbeFacts(codec: codec, fps: fps) }
 
   @Test func theDeviceQACaseIsNoLongerOffered() {
     let copy = Self.video("copy")
@@ -34,34 +38,31 @@ struct EfficientVideoTests {
     let promised = SquishPlanner.offer(for: copy, keep4K: false)?.estimatedOutputBytes ?? 0
     #expect(abs(promised - 5_600_000) < 50_000, "the fake promise: about 5.6 MB")
     // What Roll's own HEVC copy measures: about the bitrate Squish produces.
-    let measured = Self.facts("hvc1", mbps: 4.6)
-    #expect(SquishPlanner.offer(for: copy, keep4K: false, facts: measured) == nil)
+    #expect(SquishPlanner.offer(for: Self.video("copy", mbps: 4.6), keep4K: false, facts: Self.facts("hvc1")) == nil)
   }
 
   @Test func hevcAtCameraBitratesAtOrBelow1080pIsNotOffered() {
     // Apple's camera HEVC: 1080p30 about 8 Mbps (60 MB/min), 1080p60 about 12 Mbps (90 MB/min), 720p30 about 5.3 Mbps.
-    let hd30 = Self.facts("hvc1", mbps: 8)
-    let hd60 = Self.facts("hev1", mbps: 12, fps: 60)
-    let long = Self.video("long", seconds: 120)
-    #expect(SquishPlanner.offer(for: Self.video("hd30"), keep4K: false, facts: hd30) == nil)
-    #expect(SquishPlanner.offer(for: Self.video("hd60"), keep4K: false, facts: hd60) == nil)
-    #expect(SquishPlanner.offer(for: long, keep4K: false, facts: Self.facts("hvc1", mbps: 8, seconds: 120)) == nil,
+    let hevc = Self.facts("hvc1")
+    #expect(SquishPlanner.offer(for: Self.video("hd30", mbps: 8), keep4K: false, facts: hevc) == nil)
+    #expect(SquishPlanner.offer(for: Self.video("hd60", mbps: 12), keep4K: false, facts: Self.facts("hev1", fps: 60)) == nil)
+    #expect(SquishPlanner.offer(for: Self.video("long", seconds: 120, mbps: 8), keep4K: false, facts: hevc) == nil,
             "over 50 MB, but already compact")
   }
 
   @Test func hevc4KIsOfferedWithItsDownscaleAndItsRealSize() throws {
-    let uhd = Self.video("uhd", seconds: 10, w: 3840, h: 2160)
-    let measured = Self.facts("hvc1", mbps: 22.7, seconds: 10)  // 4K30 camera HEVC, 170 MB/min
+    let uhd = Self.video("uhd", seconds: 10, w: 3840, h: 2160, mbps: 22.7)  // 4K30 camera HEVC, 170 MB/min
+    let measured = Self.facts("hvc1")
     let item = try #require(SquishPlanner.offer(for: uhd, keep4K: false, facts: measured))
     #expect(item.downscale == Downscale(fromW: 3840, fromH: 2160, toW: 1920, toH: 1080))
-    #expect(item.estimatedBytes == measured.bytes, "the measured size, not the table's 45 Mbps")
+    #expect(item.estimatedBytes == Self.size(mbps: 22.7, seconds: 10), "the measured size, not the table's 45 Mbps")
     #expect(item.savingsFraction >= SquishPlanner.minimumSavingsFraction)
     // Kept at 4K, HEVC to HEVC gains nothing worth a squish.
     #expect(SquishPlanner.offer(for: uhd, keep4K: true, facts: measured) == nil)
   }
 
   @Test func highBitrateHEVCIsStillOffered() throws {
-    let item = try #require(SquishPlanner.offer(for: Self.video("hot"), keep4K: false, facts: Self.facts("hvc1", mbps: 20)))
+    let item = try #require(SquishPlanner.offer(for: Self.video("hot", mbps: 20), keep4K: false, facts: Self.facts("hvc1")))
     #expect(item.downscale == nil)
     #expect(item.savingsFraction >= SquishPlanner.minimumSavingsFraction)
     #expect(item.estimatedBytes == 25_800_000)
@@ -69,12 +70,12 @@ struct EfficientVideoTests {
 
   @Test func h264At1080pIsOfferedByItsRealBitrate() throws {
     // 1080p30 camera H.264: about 17 Mbps (130 MB/min).
-    let measured = Self.facts("avc1", mbps: 17)
-    let item = try #require(SquishPlanner.offer(for: Self.video("avc"), keep4K: false, facts: measured))
-    #expect(item.estimatedBytes == measured.bytes)
+    let avc = Self.facts("avc1")
+    let item = try #require(SquishPlanner.offer(for: Self.video("avc", mbps: 17), keep4K: false, facts: avc))
+    #expect(item.estimatedBytes == Self.size(mbps: 17))
     #expect(item.savingsFraction >= SquishPlanner.minimumSavingsFraction)
     // A low-bitrate H.264 (saved from a messaging app) has nothing left to give.
-    #expect(SquishPlanner.offer(for: Self.video("small"), keep4K: false, facts: Self.facts("avc1", mbps: 5)) == nil)
+    #expect(SquishPlanner.offer(for: Self.video("small", mbps: 5), keep4K: false, facts: avc) == nil)
   }
 
   @Test func factsWithoutMeasurementsKeepTodaysEstimate() {
@@ -84,25 +85,25 @@ struct EfficientVideoTests {
   }
 
   @Test func theCatalogListsCompactVideosWithTheirReason() {
-    let records = [Self.video("compact"), Self.video("avc"), Self.video("unprobed"),
-                   Self.video("uhd", seconds: 10, w: 3840, h: 2160), Self.video("lowAVC")]
-    let facts = ["compact": Self.facts("hvc1", mbps: 4.6), "avc": Self.facts("avc1", mbps: 17),
-                 "uhd": Self.facts("hvc1", mbps: 22.7, seconds: 10), "lowAVC": Self.facts("avc1", mbps: 5)]
+    let records = [Self.video("compact", mbps: 4.6), Self.video("avc", mbps: 17), Self.video("unprobed"),
+                   Self.video("uhd", seconds: 10, w: 3840, h: 2160, mbps: 22.7), Self.video("lowAVC", mbps: 5)]
+    let facts = ["compact": Self.facts("hvc1"), "avc": Self.facts("avc1"), "uhd": Self.facts("hvc1"),
+                 "lowAVC": Self.facts("avc1")]
     let catalog = SquishCatalog.make(records: records, keep4K: false, excluding: [], videoFacts: facts)
     #expect(Set(catalog.items.map(\.assetID)) == ["avc", "uhd", "unprobed"])
     #expect(Set(catalog.defaultSelection) == ["avc", "uhd"], "a video not probed yet is listed, not selected")
     let compact = catalog.notSquishable.sorted { $0.assetID < $1.assetID }
     #expect(compact == [
-      NotSquishable(assetID: "compact", estimatedBytes: facts["compact"]!.bytes!, reason: SquishRefusal.alreadyCompactHEVC),
-      NotSquishable(assetID: "lowAVC", estimatedBytes: facts["lowAVC"]!.bytes!, reason: SquishRefusal.alreadyCompact),
+      NotSquishable(assetID: "compact", estimatedBytes: Self.size(mbps: 4.6), reason: SquishRefusal.alreadyCompactHEVC),
+      NotSquishable(assetID: "lowAVC", estimatedBytes: Self.size(mbps: 5), reason: SquishRefusal.alreadyCompact),
     ])
     #expect(SquishRefusal.alreadyCompactHEVC == "Already compact (HEVC)")
-    #expect(catalog.items.first { $0.assetID == "avc" }?.estimatedBytes == facts["avc"]!.bytes)
+    #expect(catalog.items.first { $0.assetID == "avc" }?.estimatedBytes == Self.size(mbps: 17))
   }
 
   @Test func homeCountsNoSavingsForCompactVideos() throws {
-    let compact = Self.video("compact", seconds: 120), avc = Self.video("avc", seconds: 120)
-    let facts = ["compact": Self.facts("hvc1", mbps: 8, seconds: 120), "avc": Self.facts("avc1", mbps: 17, seconds: 120)]
+    let compact = Self.video("compact", seconds: 120, mbps: 8), avc = Self.video("avc", seconds: 120, mbps: 17)
+    let facts = ["compact": Self.facts("hvc1"), "avc": Self.facts("avc1")]
     let summary = CleanupSummary.make(records: [compact, avc], groups: [], probedVideos: ["compact", "avc"],
                                       videoFacts: facts)
     let avcSavings = try #require(SquishPlanner.offer(for: avc, keep4K: false, facts: facts["avc"])).estimatedSavings
@@ -125,14 +126,15 @@ struct EfficientVideoTests {
     #expect(Set(before.items.map(\.assetID)) == ["compact", "avc"] && before.defaultSelection.isEmpty)
 
     let probe = MeasuringProbe([
-      "compact": VideoProbeResult(verdict: .squishable, facts: Self.facts("hvc1", mbps: 4.6)),
-      "avc": VideoProbeResult(verdict: .squishable, facts: Self.facts("avc1", mbps: 17)),
+      "compact": VideoProbeResult(verdict: .squishable, facts: Self.facts("hvc1"), bytes: Self.size(mbps: 4.6)),
+      "avc": VideoProbeResult(verdict: .squishable, facts: Self.facts("avc1"), bytes: Self.size(mbps: 17)),
     ])
     try await SquishFormatScreen(probe: probe, repositories: repo).run()
     let after = try await SquishCatalog.load(repositories: repo, keep4K: false)
     #expect(after.items.map(\.assetID) == ["avc"] && after.defaultSelection == ["avc"])
     #expect(after.notSquishable.map(\.reason) == [SquishRefusal.alreadyCompactHEVC])
-    #expect(try await repo.videoProbeFacts()["compact"] == Self.facts("hvc1", mbps: 4.6))
+    #expect(try await repo.videoProbeFacts()["compact"] == Self.facts("hvc1"))
+    #expect(try await repo.asset(id: "compact")?.estBytes == Self.size(mbps: 4.6))
   }
 
   @Test func aProbeThatOnlyKnowsTheVerdictRecordsNoFacts() async throws {
@@ -148,7 +150,7 @@ struct EfficientVideoTests {
     try await Fixtures.makeVideo(at: avc, seconds: 2, fps: 15)
     let facts = try await VideoProbeFacts.measure(AVURLAsset(url: avc))
     #expect(facts.codec == "avc1" && !facts.isHEVC)
-    #expect(facts.bytes == (try Fixtures.fileSize(avc)))
+    #expect(try await VideoProbeFacts.fileBytes(of: AVURLAsset(url: avc)) == (try Fixtures.fileSize(avc)))
     #expect(abs((facts.fps ?? 0) - 15) < 0.5)
 
     guard Fixtures.hasHEVCHardwareEncoder else { return }

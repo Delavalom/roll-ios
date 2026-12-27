@@ -23,7 +23,7 @@ struct ForgetGonePhotosTests {
                 signalsDone: true, blur: 3, aesthetic: 0.4, isUtility: true, sensitive: true, phash: 0xFF00,
                 featurePrint: Data(repeating: 7, count: 3_000), attempts: 2, modified: 6, source: .full,
                 previewSide: 300, originalLocal: true, lat: 1.5, lon: 2.5, locationChecked: true, eventId: "moment",
-                edited: 7)
+                edited: 7, fileBytes: 1_000)
   }
 
   /// The stored values by column, and `rowid_`.
@@ -171,7 +171,7 @@ struct ForgetGonePhotosTests {
     try await repo.replaceAssetsForTesting(["old", "recent", "live"].map { Self.full($0) })
     for id in ["old", "recent", "live"] {
       try await repo.recordSquishRefusal(assetId: id, reason: "Dolby Vision")
-      try await repo.recordVideoProbePassed(assetId: id, facts: VideoProbeFacts(codec: "hvc1", bytes: 9, fps: 30))
+      try await repo.recordVideoProbePassed(assetId: id, facts: VideoProbeFacts(codec: "hvc1", fps: 30), bytes: 9)
     }
     try await repo.markDeleted(["old"], at: Self.daysAgo(31))
     try await repo.markDeleted(["recent"], at: Self.daysAgo(29))

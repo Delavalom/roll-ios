@@ -35,8 +35,10 @@ extension Repositories {
 
   /// `uti` and `edited` can arrive unknown: `PhotoLibrary.fetchAll()` returns `uti: nil` (resource lookups are slow).
   /// A nil must not erase what was stored earlier. Everything else takes the library's current value.
+  /// A size read from the file outlives every sync (`Repositories+FileSize`).
   private static func incoming(_ column: String) -> String {
-    ["uti", "edited"].contains(column) ? "COALESCE(excluded.\(column), asset.\(column))" : "excluded.\(column)"
+    if column == "estBytes" { return incomingSize }
+    return ["uti", "edited"].contains(column) ? "COALESCE(excluded.\(column), asset.\(column))" : "excluded.\(column)"
   }
 
   private static let upsertSQL = """
@@ -63,6 +65,7 @@ extension Repositories {
         let stored = try Self.contentStates(db, ids: batch.map(\.id))
         let statement = try db.cachedStatement(sql: Self.upsertSQL)
         for record in batch { try statement.execute(arguments: StatementArguments(record.databaseDictionary)) }
+        try db.execute(sql: Self.sizeCopiesSQL)
         let changed = batch.filter { record in
           stored[record.id].map { contentChanged.contains(record.id) || $0.isEdited(in: record) } ?? false
         }.map(\.id)

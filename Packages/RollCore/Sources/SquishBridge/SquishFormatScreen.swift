@@ -9,6 +9,10 @@ import Store
 /// leaves the list and the savings). Videos only in iCloud aren't probed (nothing is downloaded). One probing task at
 /// a time: a call made while one runs waits for it instead of starting another.
 ///
+/// The same reading gives the file's size, for refused videos too. After the candidates, a pass reads the size of the
+/// other big local videos still sized by a guess (slow motion, or refused before Roll kept sizes): the size only, so
+/// what Squish offers doesn't change (docs/data-rules/one-size.md).
+///
 /// Each probe gets `timeout`. One that doesn't answer records nothing (the video isn't selected by default) and isn't
 /// probed again until the next launch; after `maxConsecutiveTimeouts` in a row the pass stops (PhotoKit isn't
 /// answering).
@@ -20,9 +24,13 @@ public actor SquishFormatScreen {
     /// Results stored: passes and refusals.
     public var recorded: Int
     public var timedOut: Int
-    public init(refused: Int = 0, recorded: Int = 0, timedOut: Int = 0) {
-      self.refused = refused; self.recorded = recorded; self.timedOut = timedOut
+    /// Sizes read for videos Squish doesn't offer.
+    public var sized: Int
+    public init(refused: Int = 0, recorded: Int = 0, timedOut: Int = 0, sized: Int = 0) {
+      self.refused = refused; self.recorded = recorded; self.timedOut = timedOut; self.sized = sized
     }
+    /// Whether the Store says something new.
+    public var changed: Bool { recorded + sized > 0 }
   }
 
   /// Opening a local video and reading its track formats takes well under a second.
@@ -66,14 +74,29 @@ public actor SquishFormatScreen {
     if let given { catalog = given } else { catalog = try await SquishCatalog.load(repositories: repositories, keep4K: false) }
     let passed = try await repositories.passedVideoProbes()
     // `cloudOnly`: the original isn't known to be on this iPhone (not checked yet counts as iCloud).
-    return try await probe(catalog.items.filter {
+    var screening = try await probe(catalog.items.filter {
       $0.kind == .video && !passed.contains($0.assetID) && !catalog.cloudOnly.contains($0.assetID)
     }.map(\.assetID))
+    guard screening.timedOut < Self.maxConsecutiveTimeouts else { return screening }  // PhotoKit may not be answering
+    let rest = try await probe(try await neverOffered(), sizeOnly: true)
+    screening.sized = rest.sized
+    screening.timedOut += rest.timedOut
+    return screening
+  }
+
+  /// Big local videos still sized by a guess that no squish probe will read: refused, or a kind Squish never takes.
+  private func neverOffered() async throws -> [String] {
+    let ids = try await repositories.guessedVideoIDs(over: SquishCandidates.minVideoBytes)
+    let refused = Set(try await repositories.activeSquishRefusals().map(\.assetId))
+    let offered = Set(try await repositories.assetsSlim(ids: ids).filter { SquishCandidates.isCandidate($0) }.map(\.id))
+    return ids.filter { refused.contains($0) || !offered.contains($0) }
   }
 
   /// Probes `ids`: videos Squish offers, without a stored result and known to be on this iPhone. Stops at `deadline`
-  /// with what it stored; the probe that cuts short is tried again on the next pass.
-  func probe(_ ids: [String], until deadline: ContinuousClock.Instant? = nil) async throws -> Screening {
+  /// with what it stored; the probe that cuts short is tried again on the next pass. `sizeOnly`: any local videos, and
+  /// only their size is stored.
+  func probe(_ ids: [String], until deadline: ContinuousClock.Instant? = nil,
+             sizeOnly: Bool = false) async throws -> Screening {
     var screening = Screening(), inARow = 0
     let probe = probe
     for id in ids where !probed.contains(id) && !timedOut.contains(id) {
@@ -93,11 +116,16 @@ public actor SquishFormatScreen {
       inARow = 0
       guard let result = answer else { continue }
       probed.insert(id)
+      if sizeOnly {
+        if let bytes = result.bytes, try await repositories.recordFileBytes(assetId: id, bytes: bytes) { screening.sized += 1 }
+        continue
+      }
       screening.recorded += 1
       switch result.verdict {
       case .squishable:
         // What the file measured lets the plan drop a video that's already compact (`SquishPlanner.offer`).
-        try await repositories.recordVideoProbePassed(assetId: id, facts: result.facts ?? VideoProbeFacts())
+        try await repositories.recordVideoProbePassed(assetId: id, facts: result.facts ?? VideoProbeFacts(), bytes: result.bytes)
+        continue
       case .dolbyVision:
         try await repositories.recordSquishRefusal(assetId: id, reason: SquishRefusal.hdrVideoKept)
         screening.refused += 1
@@ -105,6 +133,7 @@ public actor SquishFormatScreen {
         try await repositories.recordSquishRefusal(assetId: id, reason: SquishRefusal.text(for: .unsupportedFormat))
         screening.refused += 1
       }
+      if let bytes = result.bytes { try await repositories.recordFileBytes(assetId: id, bytes: bytes) }
     }
     return screening
   }

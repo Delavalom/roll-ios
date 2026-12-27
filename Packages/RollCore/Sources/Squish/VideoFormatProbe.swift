@@ -33,35 +33,39 @@ public enum VideoFormatVerdict: Sendable, Equatable {
   }
 }
 
-/// One probe's answer: the format verdict and, for a squishable video, what the file measured.
+/// One probe's answer: the format verdict, the file's size and, for a squishable video, what else the file says.
 public struct VideoProbeResult: Sendable, Equatable {
   public var verdict: VideoFormatVerdict
-  /// nil when nothing was measured (the planner then uses the Store's estimate).
+  /// nil when nothing was measured.
   public var facts: VideoProbeFacts?
-  public init(verdict: VideoFormatVerdict, facts: VideoProbeFacts? = nil) { self.verdict = verdict; self.facts = facts }
+  /// The original file's size, whatever the verdict; nil when it couldn't be read (the asset keeps its guess).
+  public var bytes: Int64?
+  public init(verdict: VideoFormatVerdict, facts: VideoProbeFacts? = nil, bytes: Int64? = nil) {
+    self.verdict = verdict; self.facts = facts; self.bytes = bytes
+  }
 }
 
 extension VideoProbeFacts {
-  /// Measures a readable video: the first video track's codec and nominal frame rate, and the file's size (a file
-  /// URL's size; otherwise the tracks' estimated data rates over the duration). Read-only.
+  /// Reads the first video track's codec and nominal frame rate. Read-only.
   public static func measure(_ asset: AVAsset) async throws -> VideoProbeFacts {
     var facts = VideoProbeFacts()
-    let tracks = try await asset.load(.tracks)
     if let video = try await asset.loadTracks(withMediaType: .video).first {
       let (descs, fps) = try await video.load(.formatDescriptions, .nominalFrameRate)
       facts.codec = descs.first.map { fourCC(CMFormatDescriptionGetMediaSubType($0)) }
       facts.fps = fps > 0 ? Double(fps) : nil
     }
-    if let url = (asset as? AVURLAsset)?.url, url.isFileURL,
-       let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 {
-      facts.bytes = Int64(size)
-    } else {
-      let seconds = try await asset.load(.duration).seconds
-      var bitsPerSecond = 0.0
-      for track in tracks { bitsPerSecond += Double(try await track.load(.estimatedDataRate)) }
-      if seconds.isFinite, seconds > 0, bitsPerSecond > 0 { facts.bytes = Int64(bitsPerSecond * seconds / 8) }
-    }
     return facts
+  }
+
+  /// A readable video's size: its file's, otherwise the tracks' data rates over the duration. nil when neither says.
+  public static func fileBytes(of asset: AVAsset) async throws -> Int64? {
+    if let url = (asset as? AVURLAsset)?.url, url.isFileURL,
+       let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 { return Int64(size) }
+    let (tracks, duration) = try await asset.load(.tracks, .duration)
+    var bitsPerSecond = 0.0
+    for track in tracks { bitsPerSecond += Double(try await track.load(.estimatedDataRate)) }
+    let bytes = bitsPerSecond * duration.seconds / 8
+    return bytes.isFinite && bytes >= 1 ? Int64(bytes) : nil
   }
 
   static func fourCC(_ code: FourCharCode) -> String {
@@ -74,7 +78,7 @@ extension VideoProbeFacts {
 public protocol VideoFormatProbing: Sendable {
   /// nil when the original isn't on this iPhone (or can't be read): nothing is known then.
   func verdict(for assetID: String) async -> VideoFormatVerdict?
-  /// The verdict plus what the file measured (`VideoProbeFacts`). The default measures nothing.
+  /// The verdict plus what the file measured. The default measures nothing.
   func probe(for assetID: String) async -> VideoProbeResult?
 }
 
@@ -94,12 +98,13 @@ public struct PhotoKitVideoFormatProbe: VideoFormatProbing {
     return try? await VideoFormatVerdict.of(avAsset)
   }
 
-  /// The verdict, then (for a squishable video) its codec, real file size and frame rate.
+  /// The verdict and the file's size, then (for a squishable video) its codec and frame rate.
   public func probe(for assetID: String) async -> VideoProbeResult? {
     guard let avAsset = await original(of: assetID),
           let verdict = try? await VideoFormatVerdict.of(avAsset), !Task.isCancelled else { return nil }
-    guard verdict == .squishable else { return VideoProbeResult(verdict: verdict) }
-    return VideoProbeResult(verdict: verdict, facts: try? await VideoProbeFacts.measure(avAsset))
+    let bytes = try? await VideoProbeFacts.fileBytes(of: avAsset)
+    guard verdict == .squishable else { return VideoProbeResult(verdict: verdict, bytes: bytes) }
+    return VideoProbeResult(verdict: verdict, facts: try? await VideoProbeFacts.measure(avAsset), bytes: bytes)
   }
 
   /// The local original as an `AVAsset`, or nil (not on this iPhone, not a video, or cancelled).

@@ -1,7 +1,7 @@
 import Foundation
 
-/// Rough on-disk size of an asset. PhotoKit has no public file-size API and Roll does not read
-/// `PHAssetResource` via KVC (ADR-0001), so the UI always says "about".
+/// A guess at an asset's size, for files Roll hasn't read (docs/data-rules/one-size.md). PhotoKit has no public
+/// file-size API and Roll does not read `PHAssetResource` via KVC (ADR-0001), so the UI always says "about".
 ///
 /// Photos: pixels × bytes-per-pixel by container (an untyped photo too small for a type lookup uses the rate of the
 /// small saved images it usually is). Videos: duration × a bitrate table keyed by the
@@ -21,7 +21,8 @@ public enum SizeEstimator {
 
   /// Hundredths of a byte per pixel for a screenshot (flat UI, usually PNG): the largest of 16 real 1284×2778 PNG
   /// captures from an iPhone 13 Pro Max in device QA (median 0.12, max 0.40 B/px). The photographic PNG rate (1.6)
-  /// overstated 2,523 screenshots as 11.2 GB. Re-check with real files (`-QASizeProbe`) when a device is free.
+  /// overstated 2,523 screenshots as 11.2 GB. 0.40 errs high for most: re-check with
+  /// real files on an iPhone.
   static let screenshotCentibytesPerPixel: Int64 = 40
 
   /// Squish's photo minimum (`SquishCandidates.minPhotoBytes`), mirrored here because Library doesn't depend on

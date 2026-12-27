@@ -26,7 +26,7 @@ public actor CandidateChecks {
     /// Whether the Store now says something else (Home's numbers and Squish's list should refresh). A check that
     /// answers what's already stored isn't a change; a format is only probed while none is stored, so each counts.
     /// One that stopped partway may have stored some answers, so it counts too.
-    public var changed: Bool { incomplete || locality.changed + formats.recorded > 0 }
+    public var changed: Bool { incomplete || locality.changed > 0 || formats.changed }
 
     mutating func add(_ other: Outcome) {
       candidates = max(candidates, other.candidates)
@@ -39,6 +39,7 @@ public actor CandidateChecks {
       formats.refused += other.formats.refused
       formats.recorded += other.formats.recorded
       formats.timedOut += other.formats.timedOut
+      formats.sized += other.formats.sized
       incomplete = incomplete || other.incomplete
       rounds += other.rounds
       elapsed += other.elapsed

@@ -134,9 +134,9 @@ public struct SquishCatalog: Sendable, Equatable {
   /// are `Repositories.activeSquishRefusals()`: items a squish already refused are listed under "Not squishable yet"
   /// with their reason instead of being offered again.
   /// `probedVideos` (`Repositories.passedVideoProbes`): a video starts selected only after its format passed the probe.
-  /// `videoFacts` (`Repositories.videoProbeFacts`): what the probe measured. They count as probed too, and plan the
-  /// video by its real size and codec; one the Store's estimate would offer but its facts don't is listed under "Not
-  /// squishable yet" ("Already compact (HEVC)").
+  /// `videoFacts` (`Repositories.videoProbeFacts`): what the probe measured. They count as probed too. Only a
+  /// video that looked worth squishing is ever probed, so one that isn't offered now is listed under "Not squishable yet"
+  /// ("Already compact (HEVC)").
   public static func make(records: [AssetRecord], keep4K: Bool, excluding: Set<String>,
                           refusals: [SquishRefusalRecord] = [], probedVideos: Set<String> = [],
                           videoFacts: [String: VideoProbeFacts] = [:], keptVideos: Set<String> = []) -> SquishCatalog {
@@ -155,8 +155,8 @@ public struct SquishCatalog: Sendable, Equatable {
     let compact = records
       .filter { !excluding.contains($0.id) && !refusedIds.contains($0.id) && !offeredIds.contains($0.id) }
       .compactMap { r -> NotSquishable? in
-        guard let facts = videoFacts[r.id], SquishPlanner.offer(for: r, keep4K: keep4K) != nil else { return nil }
-        return NotSquishable(assetID: r.id, estimatedBytes: SquishCandidates.sourceBytes(r, facts: facts),
+        guard !r.deleted, let facts = videoFacts[r.id] else { return nil }
+        return NotSquishable(assetID: r.id, estimatedBytes: r.estBytes,
                              reason: facts.isHEVC ? SquishRefusal.alreadyCompactHEVC : SquishRefusal.alreadyCompact)
       }
     let refused = (byFormat + compact + remembered.map {
