@@ -1,4 +1,5 @@
 import Commit
+import Entitlements
 import Library
 import Ranking
 import Store
@@ -47,6 +48,7 @@ private struct SwipeStack: View {
   /// The first time a pile opens without its own swipe line (an Ask answer's subtitle replaces it): what the swipes do
   /// (`SwipeHint`). Piles opened from Home or Swipefiles already say it under the title.
   @State private var showsHint = false
+  @State private var showingPaywall = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -66,6 +68,7 @@ private struct SwipeStack: View {
           .frame(maxHeight: .infinity)
       case .ready:
         stack
+        freeLimit
       }
       queuedLine
     }
@@ -106,6 +109,15 @@ private struct SwipeStack: View {
     }
     .sheet(isPresented: $committing, onDismiss: { Task { await model.committed() } }) {
       CommitSheet(app: app, swipefileIds: [model.swipefile.id], onClose: onApplied)
+    }
+    .sheet(isPresented: $showingPaywall) {
+      PaywallView(provider: app.entitlements, pitch: app.home.paywallPitch) { showingPaywall = false }
+    }
+    .onChange(of: model.allowance?.left == 0) { was, spent in
+      // The notice appears away from VoiceOver's focus, which stays on the card.
+      if spent, !was, model.state == .ready, let title = model.allowance?.title {
+        AccessibilityNotification.Announcement(title).post()
+      }
     }
     .fullScreenCover(item: Binding(get: { fullScreen.map(PhotoID.init) }, set: { fullScreen = $0?.id })) {
       FullScreenPhoto(id: $0.id)
@@ -216,6 +228,14 @@ private struct SwipeStack: View {
 
   // MARK: Queue and actions
 
+  /// No free cleanups left for the next swipe: said here, before anyone swipes further.
+  @ViewBuilder private var freeLimit: some View {
+    if let allowance = model.allowance, allowance.left == 0, !model.cards.isEmpty || allowance.here > 0 {
+      FreeLimitNotice(allowance: allowance) { showingPaywall = true }
+        .padding(.top, Roll.Space.s)
+    }
+  }
+
   private var queuedLine: some View {
     HStack(alignment: .center, spacing: Roll.Space.s) {
       VStack(alignment: .leading, spacing: 2) {
@@ -228,6 +248,14 @@ private struct SwipeStack: View {
         Text("Nothing is deleted until you apply")
           .font(Roll.Typeface.caption)
           .foregroundStyle(.rollInk3)
+        if let allowance = model.allowance, allowance.left > 0 {
+          Text(allowance.title)
+            .font(Roll.Typeface.caption)
+            .foregroundStyle(.rollInk2)
+            .contentTransition(.numericText())
+            .animation(Roll.Motion.quick, value: allowance.title)
+            .accessibilityIdentifier("swipe.freeLeft")
+        }
       }
       Spacer(minLength: 0)
       if !model.cards.isEmpty {

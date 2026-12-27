@@ -54,6 +54,8 @@ struct DuplicateGroupView: View {
     .navigationBarTitleDisplayMode(.inline)
     .safeAreaInset(edge: .bottom) {
       VStack(spacing: 0) {
+        FreeLimitLine(picked: model.queued.subtracting(group.members).union(others), queue: model.swipefileId)
+          .padding(.bottom, Roll.Space.xs)
         Button {
           guard let keeper = validKeeper else { return }
           Task {

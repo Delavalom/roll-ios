@@ -65,7 +65,7 @@ Packages/RollCore/        Local SwiftPM package; one target per module
                           events, saved searches; v12: assetTag + assetTagRead scene labels, Repositories+Tags; RankingChanges
                           counts tag writes apart as tagGeneration), records, Repositories, VectorStore (actor over EmbeddingIndex),
                           squishJournal, squishRefusal (remembered run-time refusals; hold while asset.modified is unchanged)
-  Entitlements/           FreeQuota (policy only; the counter is Repositories.consumeCounter; `countsAlbumAdds` is THE
+  Entitlements/           FreeQuota (policy only; the counter is Repositories.consumeCounter; FreeAllowance: what the card stack says about it; `countsAlbumAdds` is THE
                           switch for whether album adds spend free items, false today), ProStatus protocol
   Commit/                 CommitPlanner (pure; `protecting:` keeps one shot of a duplicate group), PhotoKitCommitter
                           (deletes in chunks of 500, albums, squishes via the SquishRunner seam; records with
@@ -102,7 +102,7 @@ Packages/RollCore/        Local SwiftPM package; one target per module
 UITests/                  SmokeTests: launch, and the seeded flow (onboarding → taste scan → Screenshots → swipe 5 →
                           apply → system delete alert → count drops by 5); PaywallTests: the one-time price, terms and
                           links (local price, no key; the Test Store offering only with `TEST_RUNNER_ROLL_TEST_STORE=1`); OnboardingPitchTests: the paywall repeats the taste scan's number; FindFlowTests: search → Make album (deletes nothing), plus a tour with -UITestNoRefusal (the stub embedder never clears the nothing-found test). DEBUG launch args -UITestStubEmbedder,
-                          -UITestSkipPaywall, -UITestLocalPlan, -UITestResetState (keeps the squish journal while a squish is open),
+                          -UITestSkipPaywall, -UITestLocalPlan, -UITestFreeLeft <n>, -UITestResetState (keeps the squish journal while a squish is open),
                           -UITestOpen paywall|squish, -UITestTab. DeviceQATests: device QA (docs/qa/); -QAAlbum runs
                           use their own database under Application Support/qa
 Roll.storekit             Local StoreKit config (roll_pro_lifetime, $14.99 once). The Run action of the Roll scheme only (project.yml), so it applies

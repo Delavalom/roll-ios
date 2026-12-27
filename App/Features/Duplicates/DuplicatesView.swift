@@ -48,12 +48,15 @@ private struct DuplicatesList: View {
     .navigationTitle(model.title)
     .safeAreaInset(edge: .bottom) {
       if model.queuedCount > 0 {
-        Button {
-          committing = true
-        } label: {
-          Text("Review & apply · \(model.queuedCount.formatted()) queued")
+        VStack(spacing: Roll.Space.xs) {
+          FreeLimitLine(picked: model.queued, queue: model.swipefileId)
+          Button {
+            committing = true
+          } label: {
+            Text("Review & apply · \(model.queuedCount.formatted()) queued")
+          }
+          .buttonStyle(.roll(.primary, fullWidth: true))
         }
-        .buttonStyle(.roll(.primary, fullWidth: true))
         .padding(.horizontal, Roll.Space.page)
         .padding(.top, Roll.Space.l)
         .padding(.bottom, Roll.Space.xs)
